@@ -1,8 +1,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 联网：今日K线、热点新闻等实时数据需要 -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <application
-        android:label="ktrain"
+        android:label="练K"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher">
         <activity
             android:name=".MainActivity"
             android:exported="true"

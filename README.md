@@ -1,8 +1,20 @@
 # 练K · K 线训练营
 
-> 用真实历史行情做逐根回放，自己决定何时出手 —— 把盘感练成肌肉记忆。
+<p align="center">
+  <img src="docs/logo.png" width="132" alt="练K App Icon" />
+</p>
+
+<h3 align="center">用真实历史行情做逐根回放，自己决定何时出手 —— 把盘感练成肌肉记忆。</h3>
 
 一个 Flutter Web 应用：随机抽取 A 股真实历史区间，K 线一根一根往前走，你在不知道未来的情况下买入、卖出、控制仓位，结束后生成复盘报告。项目内置 6 只标的 2019–2026 的日线与 5 分钟数据，并附带一个 Node 热点聚合接口。
+
+<p align="center">
+  <a href="releases/liank-v1.0.0.apk"><b>⬇️ 下载 Android APK（v1.0.0）</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://37oldluswtsxugzbi2o.traesite.cn">🌐 在线预览（Web）</a>
+</p>
+
+> **APK 说明**：安装包为通用版（arm64-v8a / armeabi-v7a / x86_64 全架构），Android 7.0+ 可直接安装。首次安装需在系统设置中允许「安装未知来源应用」。应用使用 Debug 签名分发，仅用于体验与学习，请勿用于正式上架。
 
 <p>
   <img src="docs/screenshots/01-home.png" width="240" />
@@ -268,6 +280,23 @@ trae-deploy deployments create \
   --title "练K · 热点聚合" \
   --description "同源托管 Flutter Web 与 /api/flash 聚合接口"
 ```
+
+### 方式四：打包 Android APK
+
+```bash
+# 1) 生成应用图标（可选，仓库已内置产物）
+python tools/gen_app_icon.py
+
+# 2) 构建通用 release 包
+flutter build apk --release
+
+# 产物：build/app/outputs/flutter-apk/app-release.apk
+```
+
+应用名称为「练K」，包名 `com.ktrain.ktrain`，图标为自绘的 K 线图形（白色 K 主体 + 红色阳线臂 / 绿色阴线臂，深蓝底），
+同时输出 Android 自适应图标（adaptive icon）、mipmap 多密度位图与 Web PWA 图标。
+
+如需自有签名，在 `android/app/build.gradle.kts` 中替换 `signingConfigs` 并配置 `key.properties`。
 
 ---
 
