@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <!--
+    If you are serving your web app in a path other than the root, change the
+    href value below to reflect the base path you are serving from.
+
+    The path provided below has to start and end with a slash "/" in order for
+    it to work correctly.
+
+    For more details:
+    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
+
+    This is a placeholder for base href that will be replaced by the value of
+    the `--base-href` argument provided to `flutter build`.
+  -->
+  <base href="$FLUTTER_BASE_HREF">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="description" content="练K · 用历史行情练习K线买卖、仓位与复盘的训练工具">
+  <meta name="theme-color" content="#0A0C11">
+  <meta name="format-detection" content="telephone=no">
+
+  <!-- 微信 / 社交分享卡片 -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="练K · K线训练营">
+  <meta property="og:title" content="练K · K线训练营">
+  <meta property="og:description" content="随机一段历史行情，逐日回放，练习买卖、仓位与复盘。">
+  <meta property="og:url" content="https://37oldluswtsxugzbi2o.traesite.cn/">
+  <meta property="og:image" content="https://37oldluswtsxugzbi2o.traesite.cn/icons/Icon-512.png">
+  <meta name="twitter:card" content="summary">
+  <style>
+    html, body { margin: 0; padding: 0; background: #080A0F; overscroll-behavior: none; }
+  </style>
+
+  <!-- iOS meta tags & icons -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="练K">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/png" href="favicon.png"/>
+
+  <title>练K · K线训练营</title>
+  <link rel="manifest" href="manifest.json">
+</head>
+<body>
+  <div id="boot" style="position:fixed;inset:0;background:#080A0F;display:flex;align-items:center;justify-content:center;color:#9AA5B6;font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;font-size:13px;">
+    <div style="text-align:center">
+      <div style="width:46px;height:46px;margin:0 auto 14px;border-radius:13px;background:linear-gradient(135deg,#4D7CFE,#76A0FF);display:flex;align-items:center;justify-content:center;color:#fff;font-size:20px;font-weight:700;">K</div>
+      <div style="font-weight:600;color:#F5F7FA;margin-bottom:6px;">练K · K线训练营</div>
+      <div>正在加载训练环境…</div>
+    </div>
+  </div>
+  <script>
+    window.addEventListener('flutter-first-frame', function () {
+      var el = document.getElementById('boot');
+      if (el) el.remove();
+    });
+  </script>
+  <!--
+    You can customize the "flutter_bootstrap.js" script.
+    This is useful to provide a custom configuration to the Flutter loader
+    or to give the user feedback during the initialization process.
+
+    For more details:
+    * https://docs.flutter.dev/platform-integration/web/initialization
+  -->
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

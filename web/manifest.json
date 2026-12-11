@@ -1,0 +1,35 @@
+{
+    "name": "练K · K线训练营",
+    "short_name": "练K",
+    "start_url": ".",
+    "display": "standalone",
+    "background_color": "#0A0C11",
+    "theme_color": "#0A0C11",
+    "description": "用历史行情练习K线买卖、仓位与复盘的训练工具。",
+    "orientation": "portrait-primary",
+    "prefer_related_applications": false,
+    "icons": [
+        {
+            "src": "icons/Icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png"
+        },
+        {
+            "src": "icons/Icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png"
+        },
+        {
+            "src": "icons/Icon-maskable-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "maskable"
+        },
+        {
+            "src": "icons/Icon-maskable-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable"
+        }
+    ]
+}

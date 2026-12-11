@@ -1,0 +1,13 @@
+{
+  "name": "liank-hotspot-api",
+  "private": true,
+  "version": "1.0.0",
+  "description": "练K 热点聚合代理：同源托管 Flutter Web 产物并提供 /api/flash",
+  "main": "server.js",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node server.js"
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "generated_at": "2026-12-11T09:10:20",
+  "daily_source": "baostock/qfq",
+  "minute_source": "baostock/5min",
+  "freq": 5,
+  "stocks": [
+    {
+      "code": "600519",
+      "name": "贵州茅台",
+      "daily_bars": 180,
+      "minute_bars": 8640,
+      "minute_days": 180,
+      "start": "2026-03-19",
+      "end": "2026-12-10",
+      "first_minute": "2026-03-19 09:35:00",
+      "last_minute": "2026-12-10 15:00:00"
+    },
+    {
+      "code": "000001",
+      "name": "平安银行",
+      "daily_bars": 180,
+      "minute_bars": 8640,
+      "minute_days": 180,
+      "start": "2026-03-19",
+      "end": "2026-12-10",
+      "first_minute": "2026-03-19 09:35:00",
+      "last_minute": "2026-12-10 15:00:00"
+    },
+    {
+      "code": "002594",
+      "name": "比亚迪",
+      "daily_bars": 180,
+      "minute_bars": 8640,
+      "minute_days": 180,
+      "start": "2026-03-19",
+      "end": "2026-12-10",
+      "first_minute": "2026-03-19 09:35:00",
+      "last_minute": "2026-12-10 15:00:00"
+    },
+    {
+      "code": "300750",
+      "name": "宁德时代",
+      "daily_bars": 180,
+      "minute_bars": 8640,
+      "minute_days": 180,
+      "start": "2026-03-19",
+      "end": "2026-12-10",
+      "first_minute": "2026-03-19 09:35:00",
+      "last_minute": "2026-12-10 15:00:00"
+    },
+    {
+      "code": "601318",
+      "name": "中国平安",
+      "daily_bars": 180,
+      "minute_bars": 8640,
+      "minute_days": 180,
+      "start": "2026-03-19",
+      "end": "2026-12-10",
+      "first_minute": "2026-03-19 09:35:00",
+      "last_minute": "2026-12-10 15:00:00"
+    },
+    {
+      "code": "000858",
+      "name": "五粮液",
+      "daily_bars": 180,
+      "minute_bars": 8640,
+      "minute_days": 180,
+      "start": "2026-03-19",
+      "end": "2026-12-10",
+      "first_minute": "2026-03-19 09:35:00",
+      "last_minute": "2026-12-10 15:00:00"
+    }
+  ]
+}

@@ -1,0 +1,88 @@
+{
+  "generated_at": "2026-12-11T11:12:20",
+  "freq": 5,
+  "bars_per_day": 48,
+  "sources": {
+    "daily": [
+      "BaoStock",
+      "AKShare"
+    ],
+    "intraday": [
+      "BaoStock"
+    ]
+  },
+  "stocks": [
+    {
+      "code": "600519",
+      "name": "贵州茅台",
+      "daily_baostock": 1926,
+      "daily_akshare": 1926,
+      "daily_start": "2019-01-02",
+      "daily_end": "2026-12-10",
+      "minute_bars": 45792,
+      "minute_days": 954,
+      "minute_start": "2023-01-03 09:35:00",
+      "minute_end": "2026-12-10 15:00:00"
+    },
+    {
+      "code": "000001",
+      "name": "平安银行",
+      "daily_baostock": 1926,
+      "daily_akshare": 1926,
+      "daily_start": "2019-01-02",
+      "daily_end": "2026-12-10",
+      "minute_bars": 45792,
+      "minute_days": 954,
+      "minute_start": "2023-01-03 09:35:00",
+      "minute_end": "2026-12-10 15:00:00"
+    },
+    {
+      "code": "002594",
+      "name": "比亚迪",
+      "daily_baostock": 1926,
+      "daily_akshare": 1926,
+      "daily_start": "2019-01-02",
+      "daily_end": "2026-12-10",
+      "minute_bars": 45792,
+      "minute_days": 954,
+      "minute_start": "2023-01-03 09:35:00",
+      "minute_end": "2026-12-10 15:00:00"
+    },
+    {
+      "code": "300750",
+      "name": "宁德时代",
+      "daily_baostock": 1926,
+      "daily_akshare": 1926,
+      "daily_start": "2019-01-02",
+      "daily_end": "2026-12-10",
+      "minute_bars": 45792,
+      "minute_days": 954,
+      "minute_start": "2023-01-03 09:35:00",
+      "minute_end": "2026-12-10 15:00:00"
+    },
+    {
+      "code": "601318",
+      "name": "中国平安",
+      "daily_baostock": 1926,
+      "daily_akshare": 1926,
+      "daily_start": "2019-01-02",
+      "daily_end": "2026-12-10",
+      "minute_bars": 45792,
+      "minute_days": 954,
+      "minute_start": "2023-01-03 09:35:00",
+      "minute_end": "2026-12-10 15:00:00"
+    },
+    {
+      "code": "000858",
+      "name": "五粮液",
+      "daily_baostock": 1926,
+      "daily_akshare": 1926,
+      "daily_start": "2019-01-02",
+      "daily_end": "2026-12-10",
+      "minute_bars": 45792,
+      "minute_days": 954,
+      "minute_start": "2023-01-03 09:35:00",
+      "minute_end": "2026-12-10 15:00:00"
+    }
+  ]
+}

@@ -1,0 +1,88 @@
+{
+  "generated_at": "2026-12-11T08:52:50",
+  "database": "D:\\2026_Trae\\05yue\\itick_demo\\data\\market_free_sample.db",
+  "range": {
+    "start": "2026-01-15",
+    "end": "2026-12-11"
+  },
+  "stocks": [
+    {
+      "code": "600519",
+      "name": "贵州茅台",
+      "daily_rows": 180,
+      "daily_start": "2026-03-19",
+      "daily_end": "2026-12-10",
+      "minute_rows": 8640,
+      "minute_days": 180,
+      "bars_per_day": 48,
+      "min_bars_in_a_day": 48,
+      "min_bars_day": "2026-03-19",
+      "akshare_daily_rows": 180
+    },
+    {
+      "code": "000001",
+      "name": "平安银行",
+      "daily_rows": 180,
+      "daily_start": "2026-03-19",
+      "daily_end": "2026-12-10",
+      "minute_rows": 8640,
+      "minute_days": 180,
+      "bars_per_day": 48,
+      "min_bars_in_a_day": 48,
+      "min_bars_day": "2026-03-19",
+      "akshare_daily_rows": 180
+    },
+    {
+      "code": "002594",
+      "name": "比亚迪",
+      "daily_rows": 180,
+      "daily_start": "2026-03-19",
+      "daily_end": "2026-12-10",
+      "minute_rows": 8640,
+      "minute_days": 180,
+      "bars_per_day": 48,
+      "min_bars_in_a_day": 48,
+      "min_bars_day": "2026-03-19",
+      "akshare_daily_rows": 180
+    },
+    {
+      "code": "300750",
+      "name": "宁德时代",
+      "daily_rows": 180,
+      "daily_start": "2026-03-19",
+      "daily_end": "2026-12-10",
+      "minute_rows": 8640,
+      "minute_days": 180,
+      "bars_per_day": 48,
+      "min_bars_in_a_day": 48,
+      "min_bars_day": "2026-03-19",
+      "akshare_daily_rows": 180
+    },
+    {
+      "code": "601318",
+      "name": "中国平安",
+      "daily_rows": 180,
+      "daily_start": "2026-03-19",
+      "daily_end": "2026-12-10",
+      "minute_rows": 8640,
+      "minute_days": 180,
+      "bars_per_day": 48,
+      "min_bars_in_a_day": 48,
+      "min_bars_day": "2026-03-19",
+      "akshare_daily_rows": 180
+    },
+    {
+      "code": "000858",
+      "name": "五粮液",
+      "daily_rows": 180,
+      "daily_start": "2026-03-19",
+      "daily_end": "2026-12-10",
+      "minute_rows": 8640,
+      "minute_days": 180,
+      "bars_per_day": 48,
+      "min_bars_in_a_day": 48,
+      "min_bars_day": "2026-03-19",
+      "akshare_daily_rows": 180
+    }
+  ]
+}
