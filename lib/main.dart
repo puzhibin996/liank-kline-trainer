@@ -28,23 +28,26 @@ class KTrainApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: buildAppTheme(),
       builder: (context, child) {
-        // 宽屏时保持移动端信息密度，但不裁切高度、不加设备外壳
+        // 窄屏全宽；宽屏（Windows 桌面 / 平板）限制最大宽度，避免超宽窗口拉散布局
         return LayoutBuilder(builder: (context, constraints) {
           final content = child ?? const SizedBox.shrink();
           if (constraints.maxWidth < 720) return content;
           return ColoredBox(
             color: const Color(0xFF05070A),
             child: Center(
-              child: Container(
-                width: 520,
-                constraints: BoxConstraints(maxHeight: constraints.maxHeight),
-                decoration: const BoxDecoration(
-                  color: AppColors.bg,
-                  border: Border.symmetric(
-                    vertical: BorderSide(color: AppColors.borderSoft),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1240),
+                child: Container(
+                  width: double.infinity,
+                  height: constraints.maxHeight,
+                  decoration: const BoxDecoration(
+                    color: AppColors.bg,
+                    border: Border.symmetric(
+                      vertical: BorderSide(color: AppColors.borderSoft),
+                    ),
                   ),
+                  child: content,
                 ),
-                child: content,
               ),
             ),
           );

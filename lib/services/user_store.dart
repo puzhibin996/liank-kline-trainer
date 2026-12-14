@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../models/models.dart';
 import 'storage_stub.dart'
     if (dart.library.io) 'storage_io.dart'
     if (dart.library.html) 'storage_web.dart' as backend;
@@ -61,19 +62,26 @@ class TradeJournalEntry {
       );
 }
 
-/// 本地用户 + 交易数据库（Web 用 localStorage，桌面用 %APPDATA%/.ktrain/db.json）
+/// 本地用户 + 交易与复盘数据库（Web 用 localStorage，桌面用 %APPDATA%/.ktrain/db.json）
 class UserStore {
   static String userId = '';
   static String nickname = '本地交易员';
   static String itickToken = '';
   static String dailySource = 'baostock'; // baostock / akshare
   static final List<TradeJournalEntry> recentTrades = [];
+
+  /// 已持久化的训练复盘（按完成时间倒序）
+  static final List<SessionResult> sessions = [];
   static Map<String, dynamic> _data = {};
   static bool _ready = false;
+
+  /// 本地最多保留的复盘局数
+  static const int sessionLimit = 60;
 
   static bool get ready => _ready;
   static bool get hasItick => itickToken.isNotEmpty;
   static int get totalTrades => (_data['trades'] as List?)?.length ?? 0;
+  static int get totalSessions => (_data['sessions'] as List?)?.length ?? 0;
 
   static Future<void> init() async {
     final raw = backend.readDb();
@@ -105,6 +113,15 @@ class UserStore {
             .map((e) => TradeJournalEntry.fromJson(Map<String, dynamic>.from(e)))
             .take(50));
     }
+    final saved = _data['sessions'];
+    if (saved is List) {
+      sessions
+        ..clear()
+        ..addAll(saved
+            .whereType<Map>()
+            .map((e) => SessionResult.fromJson(Map<String, dynamic>.from(e)))
+            .take(sessionLimit));
+    }
     itickToken = _data['itickToken'] as String? ?? '';
     dailySource = _data['dailySource'] as String? ?? 'baostock';
     _ready = true;
@@ -131,6 +148,24 @@ class UserStore {
     _data['trades'] = [entry.toJson(), ...list].take(2000).toList();
     recentTrades.insert(0, entry);
     if (recentTrades.length > 50) recentTrades.removeLast();
+    await _save();
+  }
+
+  /// 保存一局复盘：内存列表与本地 JSON 同步
+  static Future<void> saveSession(SessionResult result) async {
+    sessions.insert(0, result);
+    if (sessions.length > sessionLimit) {
+      sessions.removeRange(sessionLimit, sessions.length);
+    }
+    if (!_ready) return;
+    _data['sessions'] = sessions.map((e) => e.toJson()).toList();
+    await _save();
+  }
+
+  static Future<void> clearSessions() async {
+    sessions.clear();
+    if (!_ready) return;
+    _data['sessions'] = <dynamic>[];
     await _save();
   }
 

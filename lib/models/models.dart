@@ -87,6 +87,26 @@ class ClosedTrade {
 
   double get returnPct => entryPrice == 0 ? 0 : pnl / (entryPrice * qty);
   int get holdBars => exitIndex - entryIndex;
+
+  Map<String, dynamic> toJson() => {
+        'entryIndex': entryIndex,
+        'exitIndex': exitIndex,
+        'entryPrice': entryPrice,
+        'exitPrice': exitPrice,
+        'qty': qty,
+        'pnl': pnl,
+        'long': long,
+      };
+
+  factory ClosedTrade.fromJson(Map<String, dynamic> j) => ClosedTrade(
+        entryIndex: (j['entryIndex'] as num?)?.toInt() ?? 0,
+        exitIndex: (j['exitIndex'] as num?)?.toInt() ?? 0,
+        entryPrice: (j['entryPrice'] as num?)?.toDouble() ?? 0,
+        exitPrice: (j['exitPrice'] as num?)?.toDouble() ?? 0,
+        qty: (j['qty'] as num?)?.toInt() ?? 0,
+        pnl: (j['pnl'] as num?)?.toDouble() ?? 0,
+        long: j['long'] as bool? ?? true,
+      );
 }
 
 /// 策略定义
@@ -117,7 +137,9 @@ class SessionResult {
   SessionResult({
     required this.symbol,
     required this.name,
+    required this.strategyId,
     required this.strategyName,
+    required this.mode,
     required this.initialCash,
     required this.finalEquity,
     required this.equityCurve,
@@ -138,7 +160,9 @@ class SessionResult {
 
   final String symbol;
   final String name;
+  final String strategyId;
   final String strategyName;
+  final TrainingMode mode;
   final double initialCash;
   final double finalEquity;
   final List<double> equityCurve;
@@ -159,6 +183,68 @@ class SessionResult {
   double get totalReturn => finalEquity / initialCash - 1;
   double get benchmarkReturn => benchmarkCurve.isEmpty ? 0 : benchmarkCurve.last / benchmarkCurve.first - 1;
   double get excess => totalReturn - benchmarkReturn;
+
+  /// 复盘记录落库时使用的紧凑序列化（曲线保留两位小数以控制体积）
+  Map<String, dynamic> toJson() => {
+        'symbol': symbol,
+        'name': name,
+        'strategyId': strategyId,
+        'strategyName': strategyName,
+        'mode': mode.name,
+        'initialCash': initialCash,
+        'finalEquity': finalEquity,
+        'equityCurve': equityCurve.map((e) => double.parse(e.toStringAsFixed(2))).toList(),
+        'benchmarkCurve': benchmarkCurve.map((e) => double.parse(e.toStringAsFixed(2))).toList(),
+        'closed': closed.map((e) => e.toJson()).toList(),
+        'tradeCount': tradeCount,
+        'startTime': startTime.toIso8601String(),
+        'endTime': endTime.toIso8601String(),
+        'finishedAt': finishedAt.toIso8601String(),
+        'bars': bars,
+        'maxDrawdown': maxDrawdown,
+        'winRate': winRate,
+        'profitFactor': profitFactor,
+        'avgHoldBars': avgHoldBars,
+        'longRatio': longRatio,
+        'realized': realized,
+      };
+
+  factory SessionResult.fromJson(Map<String, dynamic> j) {
+    List<double> curve(Object? raw) => raw is List
+        ? raw.whereType<num>().map((e) => e.toDouble()).toList()
+        : <double>[];
+    List<ClosedTrade> trades(Object? raw) => raw is List
+        ? raw
+            .whereType<Map>()
+            .map((e) => ClosedTrade.fromJson(Map<String, dynamic>.from(e)))
+            .toList()
+        : <ClosedTrade>[];
+    DateTime time(Object? raw, [DateTime? fallback]) =>
+        DateTime.tryParse(raw as String? ?? '') ?? fallback ?? DateTime.now();
+    return SessionResult(
+      symbol: j['symbol'] as String? ?? '',
+      name: j['name'] as String? ?? '',
+      strategyId: j['strategyId'] as String? ?? 'random',
+      strategyName: j['strategyName'] as String? ?? '自由练习',
+      mode: (j['mode'] as String?) == 'intraday' ? TrainingMode.intraday : TrainingMode.daily,
+      initialCash: (j['initialCash'] as num?)?.toDouble() ?? 1000000,
+      finalEquity: (j['finalEquity'] as num?)?.toDouble() ?? 1000000,
+      equityCurve: curve(j['equityCurve']),
+      benchmarkCurve: curve(j['benchmarkCurve']),
+      closed: trades(j['closed']),
+      tradeCount: (j['tradeCount'] as num?)?.toInt() ?? 0,
+      startTime: time(j['startTime']),
+      endTime: time(j['endTime']),
+      finishedAt: time(j['finishedAt']),
+      bars: (j['bars'] as num?)?.toInt() ?? 0,
+      maxDrawdown: (j['maxDrawdown'] as num?)?.toDouble() ?? 0,
+      winRate: (j['winRate'] as num?)?.toDouble() ?? 0,
+      profitFactor: (j['profitFactor'] as num?)?.toDouble() ?? 0,
+      avgHoldBars: (j['avgHoldBars'] as num?)?.toDouble() ?? 0,
+      longRatio: (j['longRatio'] as num?)?.toDouble() ?? 0,
+      realized: (j['realized'] as num?)?.toDouble() ?? 0,
+    );
+  }
 
   int get score {
     if (tradeCount == 0) return 40;

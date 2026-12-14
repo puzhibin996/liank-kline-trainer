@@ -334,7 +334,9 @@ class ReplayEngine extends ChangeNotifier {
     return SessionResult(
       symbol: session.instrument.code,
       name: session.instrument.name,
+      strategyId: session.strategy.id,
       strategyName: session.strategy.name,
+      mode: session.mode,
       initialCash: _startCash,
       finalEquity: equity,
       equityCurve: curve,

@@ -8,6 +8,8 @@ import '../data/strategies.dart';
 import '../engine/training_log.dart';
 import '../models/models.dart';
 import '../widgets/mini_charts.dart';
+import 'history_screen.dart';
+import 'review_screen.dart';
 import 'trainer_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -32,41 +34,94 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     return SafeArea(
       bottom: false,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 10, 20, 32),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _topBar(),
-            const SizedBox(height: 26),
-            _greeting(),
-            const SizedBox(height: 20),
-            _heroCard(context),
-            const SizedBox(height: 30),
-            SectionHeader(
-              title: '策略专项',
-              subtitle: '带着方法去练',
-              actionText: '全部',
-              onAction: () => _toast(context, '在「策略」页可查看全部策略'),
+      child: LayoutBuilder(builder: (context, c) {
+        final wide = c.maxWidth >= 960;
+        final pad = wide ? 30.0 : 20.0;
+        return SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(pad, 10, pad, 32),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: wide ? 1120 : 760),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _topBar(),
+                  const SizedBox(height: 26),
+                  _greeting(),
+                  const SizedBox(height: 20),
+                  _heroCard(context),
+                  const SizedBox(height: 28),
+                  ...wide ? _wideSections(context) : _narrowSections(context),
+                ],
+              ),
             ),
-            const SizedBox(height: 14),
-            _strategyRow(context),
-            const SizedBox(height: 30),
-            SectionHeader(title: '指定练习', subtitle: '挑一只熟悉的票'),
-            const SizedBox(height: 14),
-            _symbolRow(context),
-            const SizedBox(height: 30),
-            SectionHeader(
-              title: '最近复盘',
-              subtitle: TrainingLog.count == 0 ? '完成第一局后生成' : '共 ${TrainingLog.count} 局',
-            ),
-            const SizedBox(height: 14),
-            _recentList(context),
-          ],
-        ),
-      ),
+          ),
+        );
+      }),
     );
   }
+
+  List<Widget> _narrowSections(BuildContext context) => [
+        _strategySection(context),
+        const SizedBox(height: 30),
+        _symbolSection(context),
+        const SizedBox(height: 30),
+        _recentSection(context),
+      ];
+
+  List<Widget> _wideSections(BuildContext context) => [
+        _strategySection(context),
+        const SizedBox(height: 28),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(flex: 5, child: _symbolSection(context)),
+            const SizedBox(width: 28),
+            Expanded(flex: 4, child: _recentSection(context)),
+          ],
+        ),
+      ];
+
+  Widget _strategySection(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SectionHeader(
+            title: '策略专项',
+            subtitle: '带着方法去练',
+            actionText: '全部',
+            onAction: () => _toast(context, '在「策略」页可查看全部策略'),
+          ),
+          const SizedBox(height: 14),
+          _strategyRow(context),
+        ],
+      );
+
+  Widget _symbolSection(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SectionHeader(title: '指定练习', subtitle: '挑一只熟悉的票'),
+          const SizedBox(height: 14),
+          _symbolRow(context),
+        ],
+      );
+
+  Widget _recentSection(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SectionHeader(
+            title: '最近复盘',
+            subtitle: TrainingLog.count == 0 ? '完成第一局后生成' : '共 ${TrainingLog.count} 局',
+            actionText: TrainingLog.count == 0 ? null : '全部',
+            onAction: TrainingLog.count == 0
+                ? null
+                : () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const HistoryScreen()),
+                    ),
+          ),
+          const SizedBox(height: 14),
+          _recentList(context),
+        ],
+      );
 
   void _toast(BuildContext context, String text) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
@@ -433,7 +488,16 @@ class _HomeScreenState extends State<HomeScreen> {
         final color = r.totalReturn >= 0 ? AppColors.up : AppColors.down;
         return Padding(
           padding: const EdgeInsets.only(bottom: 10),
-          child: Container(
+          child: Pressable(
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => ReviewScreen(
+                result: r,
+                code: r.symbol,
+                strategyId: r.strategyId,
+                historical: true,
+              ),
+            )),
+            child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
             decoration: AppColors.card(radius: 18),
             child: Row(
@@ -493,6 +557,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ],
             ),
+          ),
           ),
         );
       }).toList(),

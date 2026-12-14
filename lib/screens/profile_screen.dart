@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../core/app_info.dart';
 import '../core/app_theme.dart';
 import '../core/format.dart';
 import '../core/ui.dart';
 import '../engine/training_log.dart';
 import '../services/user_store.dart';
+import 'history_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -32,54 +34,90 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     return SafeArea(
       bottom: false,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 10, 20, 32),
-        children: [
-          const Text('我的档案', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 4),
-          const Text('每一次复盘，都会留下能力的刻度。',
-              style: TextStyle(fontSize: 11.5, color: AppColors.textMuted)),
-          const SizedBox(height: 18),
+      child: LayoutBuilder(builder: (context, c) {
+        final wide = c.maxWidth >= 960;
+        final pad = wide ? 30.0 : 20.0;
+        final left = <Widget>[
           _statCard(),
           const SizedBox(height: 14),
           _journal(),
-          const SizedBox(height: 14),
-          Container(
-            padding: const EdgeInsets.fromLTRB(18, 18, 18, 4),
-            decoration: AppColors.card(radius: 20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('能力刻度', style: AppText.title),
-                const SizedBox(height: 4),
-                const Text('基于历史复盘自动估算，仅作训练参考',
-                    style: TextStyle(fontSize: 10, color: AppColors.textMuted)),
-                const SizedBox(height: 18),
-                AbilityBar(
-                  label: '择时能力',
-                  hint: '进出场位置与超额收益',
-                  value: count == 0 ? 0 : timing,
-                  color: AppColors.brand,
-                ),
-                AbilityBar(
-                  label: '风控能力',
-                  hint: '回撤与仓位管理',
-                  value: count == 0 ? 0 : risk,
-                  color: AppColors.down,
-                ),
-                AbilityBar(
-                  label: '执行能力',
-                  hint: '胜率与动作一致性',
-                  value: count == 0 ? 0 : execution,
-                  color: AppColors.gold,
-                ),
-              ],
-            ),
-          ),
+        ];
+        final right = <Widget>[
+          _abilityCard(count, timing: timing, risk: risk, execution: execution),
           const SizedBox(height: 14),
           _achievements(count),
           const SizedBox(height: 14),
           _settings(context),
+        ];
+        return ListView(
+          padding: EdgeInsets.fromLTRB(pad, 10, pad, 32),
+          children: [
+            Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: wide ? 1040 : 760),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('我的档案', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 4),
+                    const Text('每一次复盘，都会留下能力的刻度。',
+                        style: TextStyle(fontSize: 11.5, color: AppColors.textMuted)),
+                    const SizedBox(height: 18),
+                    if (wide)
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: Column(children: left)),
+                          const SizedBox(width: 24),
+                          Expanded(child: Column(children: right)),
+                        ],
+                      )
+                    else ...[
+                      ...left,
+                      const SizedBox(height: 14),
+                      ...right,
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ],
+        );
+      }),
+    );
+  }
+
+  Widget _abilityCard(int count,
+      {required double timing, required double risk, required double execution}) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(18, 18, 18, 4),
+      decoration: AppColors.card(radius: 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('能力刻度', style: AppText.title),
+          const SizedBox(height: 4),
+          const Text('基于历史复盘自动估算，仅作训练参考',
+              style: TextStyle(fontSize: 10, color: AppColors.textMuted)),
+          const SizedBox(height: 18),
+          AbilityBar(
+            label: '择时能力',
+            hint: '进出场位置与超额收益',
+            value: count == 0 ? 0 : timing,
+            color: AppColors.brand,
+          ),
+          AbilityBar(
+            label: '风控能力',
+            hint: '回撤与仓位管理',
+            value: count == 0 ? 0 : risk,
+            color: AppColors.down,
+          ),
+          AbilityBar(
+            label: '执行能力',
+            hint: '胜率与动作一致性',
+            value: count == 0 ? 0 : execution,
+            color: AppColors.gold,
+          ),
         ],
       ),
     );
@@ -334,9 +372,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
           Divider(height: 1, color: Colors.white.withValues(alpha: .06)),
           _settingRow(Icons.rule_outlined, '撮合规则', 'T+1 · 含手续费'),
           Divider(height: 1, color: Colors.white.withValues(alpha: .06)),
+          _settingRow(
+            Icons.history_rounded,
+            '训练记录',
+            TrainingLog.count == 0
+                ? '暂无复盘'
+                : '${TrainingLog.count} 局 · 胜率 ${(TrainingLog.summary.winRate * 100).toStringAsFixed(0)}%',
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const HistoryScreen()),
+            ),
+          ),
+          Divider(height: 1, color: Colors.white.withValues(alpha: .06)),
           _settingRow(Icons.storage_rounded, '交易数据库', '本地 · 按用户绑定'),
           Divider(height: 1, color: Colors.white.withValues(alpha: .06)),
-          _settingRow(Icons.info_outline_rounded, '版本', 'v0.7.0'),
+          _settingRow(Icons.info_outline_rounded, '版本', 'v$appVersion'),
         ],
       ),
     );

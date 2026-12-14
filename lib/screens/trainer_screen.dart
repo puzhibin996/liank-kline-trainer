@@ -116,33 +116,58 @@ class _TrainerScreenState extends State<TrainerScreen> {
   @override
   Widget build(BuildContext context) {
     final engine = _engine;
-    return PopScope(
-      canPop: _allowPop,
-      onPopInvokedWithResult: (didPop, result) {
-        if (didPop) return;
-        final current = _engine;
-        if (current != null) _confirmExit(current);
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.space): () => _engine?.togglePlay(),
+        const SingleActivator(LogicalKeyboardKey.arrowRight): () {
+          final e = _engine;
+          if (e != null && e.barsLeft > 0 && !e.isPlaying) e.step(1);
+        },
+        const SingleActivator(LogicalKeyboardKey.keyB): () {
+          final e = _engine;
+          if (e != null && e.allowTrading) _trade(e, TradeAction.buy);
+        },
+        const SingleActivator(LogicalKeyboardKey.keyS): () {
+          final e = _engine;
+          if (e != null && e.allowTrading) _trade(e, TradeAction.sell);
+        },
+        const SingleActivator(LogicalKeyboardKey.escape): () {
+          if (_immersive) setState(() => _immersive = false);
+        },
       },
-      child: Scaffold(
-        body: DecoratedBox(
-          decoration: const BoxDecoration(
-            gradient: RadialGradient(
-              center: Alignment(0, -.9),
-              radius: 1.15,
-              colors: [Color(0xFF16203A), AppColors.bgSoft, AppColors.bg],
-              stops: [0, .55, 1],
+      child: Focus(
+        autofocus: true,
+        child: PopScope(
+          canPop: _allowPop,
+          onPopInvokedWithResult: (didPop, result) {
+            if (didPop) return;
+            final current = _engine;
+            if (current != null) _confirmExit(current);
+          },
+          child: Scaffold(
+            body: DecoratedBox(
+              decoration: const BoxDecoration(
+                gradient: RadialGradient(
+                  center: Alignment(0, -.9),
+                  radius: 1.15,
+                  colors: [Color(0xFF16203A), AppColors.bgSoft, AppColors.bg],
+                  stops: [0, .55, 1],
+                ),
+              ),
+              child: SafeArea(
+                child: engine == null ? _placeholder() : _loadedBody(engine),
+              ),
             ),
-          ),
-          child: SafeArea(
-            child: engine == null
-                ? _placeholder()
-                : AnimatedBuilder(
-                    animation: engine,
-                    builder: (context, _) => _content(engine),
-                  ),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _loadedBody(ReplayEngine engine) {
+    return AnimatedBuilder(
+      animation: engine,
+      builder: (context, _) => _content(engine),
     );
   }
 
@@ -150,6 +175,7 @@ class _TrainerScreenState extends State<TrainerScreen> {
     return LayoutBuilder(builder: (context, c) {
       // 视口偏矮时切换紧凑布局，保证图表仍有足够高度
       final compact = c.maxHeight < 720;
+      final wide = c.maxWidth >= 900;
       return Stack(
         children: [
           Column(
@@ -157,7 +183,7 @@ class _TrainerScreenState extends State<TrainerScreen> {
               if (!_immersive) _topBar(engine, compact: compact),
               if (!_immersive) _toolbar(engine, compact: compact),
               Expanded(child: _chart(engine, compact: compact)),
-              _deck(engine),
+              _deck(engine, wide: wide),
             ],
           ),
           if (_immersive)
@@ -722,7 +748,7 @@ class _TrainerScreenState extends State<TrainerScreen> {
 
   // ---------- 底部控制台 ----------
 
-  Widget _deck(ReplayEngine engine) {
+  Widget _deck(ReplayEngine engine, {bool wide = false}) {
     return Container(
       decoration: BoxDecoration(
         gradient: AppColors.deckGradient,
@@ -736,19 +762,32 @@ class _TrainerScreenState extends State<TrainerScreen> {
           ),
         ],
       ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _progressRow(engine),
-            const SizedBox(height: 8),
-            _ratioRow(engine),
-            const SizedBox(height: 7),
-            _positionLine(engine),
-            const SizedBox(height: 8),
-            _actionRow(engine),
-          ],
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1080),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _progressRow(engine),
+                const SizedBox(height: 8),
+                _ratioRow(engine),
+                const SizedBox(height: 7),
+                _positionLine(engine),
+                const SizedBox(height: 8),
+                _actionRow(engine),
+                if (wide)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 7),
+                    child: Text(
+                      '快捷键：空格 播放/暂停 · → 下一根 · B 买入 · S 卖出 · Esc 退出沉浸',
+                      style: TextStyle(fontSize: 9.5, color: AppColors.textMuted),
+                    ),
+                  ),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -1413,7 +1452,7 @@ class _TrainerScreenState extends State<TrainerScreen> {
     _finishing = true;
     _allowPop = true;
     final result = engine.snapshot();
-    TrainingLog.add(result);
+    await TrainingLog.add(result);
     if (!mounted) return;
     Navigator.of(context).pushReplacement(MaterialPageRoute(
       builder: (_) => ReviewScreen(
