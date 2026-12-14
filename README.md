@@ -6,15 +6,19 @@
 
 <h3 align="center">用真实历史行情做逐根回放，自己决定何时出手 —— 把盘感练成肌肉记忆。</h3>
 
-一个 Flutter Web 应用：随机抽取 A 股真实历史区间，K 线一根一根往前走，你在不知道未来的情况下买入、卖出、控制仓位，结束后生成复盘报告。项目内置 6 只标的 2019–2026 的日线与 5 分钟数据，并附带一个 Node 热点聚合接口。
+一个 Flutter 应用（Web / Android / Windows）：随机抽取 A 股真实历史区间，K 线一根一根往前走，你在不知道未来的情况下买入、卖出、控制仓位，结束后生成复盘报告并沉淀为可回看、可分享的训练记录。项目内置 6 只标的 2019–2026 的日线与 5 分钟数据，并附带一个 Node 热点聚合接口。
 
 <p align="center">
-  <a href="releases/liank-v1.0.0.apk"><b>⬇️ 下载 Android APK（v1.0.0）</b></a>
+  <a href="https://github.com/puzhibin996/liank-kline-trainer/releases/download/v1.1.0/liank-v1.1.0.apk"><b>⬇️ 下载 Android APK（v1.1.0）</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/puzhibin996/liank-kline-trainer/releases/download/v1.1.0/liank-v1.1.0-windows-x64.zip"><b>⬇️ 下载 Windows 桌面版（v1.1.0）</b></a>
   &nbsp;·&nbsp;
   <a href="https://37oldluswtsxugzbi2o.traesite.cn">🌐 在线预览（Web）</a>
 </p>
 
-> **APK 说明**：安装包为通用版（arm64-v8a / armeabi-v7a / x86_64 全架构），Android 7.0+ 可直接安装。首次安装需在系统设置中允许「安装未知来源应用」。应用使用 Debug 签名分发，仅用于体验与学习，请勿用于正式上架。
+> **安装说明**：APK 为通用版（arm64-v8a / armeabi-v7a / x86_64 全架构），Android 7.0+ 可直接安装，首次安装需允许「安装未知来源应用」。Windows 版解压 zip 后运行 `ktrain.exe` 即可，无需安装运行时。两端均使用 Debug 签名/未签名分发，仅用于体验与学习，请勿用于正式上架。
+>
+> 当前版本 **v1.1.0**，完整改动见 [v1.1.0 迭代说明](docs/releases/v1.1.0.md)。
 
 <p>
   <img src="docs/screenshots/01-home.png" width="240" />
@@ -39,7 +43,12 @@
 - **时间维度切换**：日线与分时互切，分时缩放到足够宽时自动进入日线视图，放大回 5 分钟。
 - **交易规则**：T+1、100 股整手、佣金 0.025%（最低 5 元）、印花税 0.05%（卖出）、过户费 0.001%；按 1/4、1/3、1/2 仓位一键下单，支持「结算」一次性平仓。
 - **复盘报告**：胜率、盈亏比、最大回撤、交易明细与关键决策点回顾。
-- **本地落库**：Web 端写入 `localStorage`，桌面端写入 `%APPDATA%/.ktrain/db.json`，交易记录与本地用户绑定。
+- **训练记录（v1.1.0 新增）**：每局复盘自动落库，提供历史列表、日线 / 分时筛选与汇总统计（训练次数、胜率、平均收益率、最大回撤、平均评分、盈利局数、累计交易、平均超额）。
+- **复盘分享（v1.1.0 新增）**：复盘页一键生成分享长图，Web 直接下载 PNG，Android / Windows 保存到 `.ktrain/exports`，同时支持复制文字摘要。
+- **本地落库**：Web 端写入 `localStorage`，桌面端写入 `%APPDATA%/.ktrain/db.json`，交易记录、复盘记录与本地用户绑定。
+
+### 桌面端
+- **Windows 桌面版（v1.1.0 新增）**：宽窗口下左侧导航 + 内容最大宽度约束，训练器支持空格播放/暂停、方向键下一根、B 买入、S 卖出等快捷键；窗口默认 1440×900 居中启动。
 
 ### 数据
 - **今日 K 线**：读取腾讯公开行情，展示最新一日的开高低收、涨跌幅、成交量与近 6 日迷你 K 线；工作日 15:30 自动更新并提示。
@@ -59,8 +68,9 @@
 
 ```
 ┌─────────────────────────────┐
-│  Flutter Web (CanvasKit)     │
+│  Flutter Web / Android / Win │
 │  ├─ 训练大厅 / 训练器 / 复盘   │
+│  ├─ 训练记录 / 复盘分享        │
 │  ├─ 今日 K 线 / 热点论坛       │
 │  └─ 自绘 K 线 + 指标引擎       │
 └──────────────┬──────────────┘
@@ -100,7 +110,10 @@
 │  └─ run.sh
 ├─ tools/              # Python 采集与导出脚本（BaoStock / AKShare）
 ├─ test/               # 单元测试与流程测试
-└─ docs/screenshots/   # 界面截图
+├─ docs/
+│  ├─ screenshots/     # 界面截图
+│  └─ releases/        # 版本迭代说明
+└─ .github/workflows/  # APK / Windows 构建与 Release 发布
 ```
 
 ---
@@ -298,6 +311,18 @@ flutter build apk --release
 
 如需自有签名，在 `android/app/build.gradle.kts` 中替换 `signingConfigs` 并配置 `key.properties`。
 
+### 方式五：打包 Windows 桌面版
+
+```bash
+# 1) 在 Windows（需 Visual Studio 2022 + Desktop development with C++）上构建
+flutter build windows --release
+
+# 2) 产物位于 build\windows\x64\runner\Release\
+#    将整个 Release 目录压缩为 zip 分发，入口为 ktrain.exe
+```
+
+也可以在 GitHub Actions 中由 `windows-latest` 自动构建，见 `.github/workflows/release.yml`。
+
 ---
 
 ## API
@@ -372,7 +397,7 @@ flutter analyze
 flutter test
 ```
 
-覆盖：训练周期与数据规模、日线 / 分时完整训练闭环、在线行情与快讯解析、聚合接口响应解析。
+覆盖：训练周期与数据规模、日线 / 分时完整训练闭环、训练记录汇总统计、复盘分享入口、宽屏桌面布局、在线行情与快讯解析、聚合接口响应解析。
 
 ---
 
