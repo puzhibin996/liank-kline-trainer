@@ -40,14 +40,10 @@ jobs:
           flutter test --reporter expanded > test.log 2>&1
           status=$?
           if [ "$status" -ne 0 ]; then
-            {
-              echo '### flutter test failed'
-              echo '```'
-              tail -n 150 test.log
-              echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
+            msg=$(tail -n 30 test.log | tr '\n' ' ' | tr '\r' ' ' | sed 's/%/%25/g' | cut -c1-1400)
+            echo "::error title=flutter test failed::$msg"
           fi
-          cat test.log
+          tail -n 5 test.log
           exit "$status"
       - name: Build web (回归验证 Web 目标)
         run: flutter build web --release
