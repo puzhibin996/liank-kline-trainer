@@ -1,0 +1,237 @@
+@use '@/styles/variables.scss' as *;
+
+.page {
+  min-height: 100vh;
+  padding: $page-padding;
+  padding-bottom: 48rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 24rpx;
+  background: $color-bg-page;
+}
+
+// 开始界面
+.hero {
+  padding: 32rpx 8rpx 8rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+
+.heroTitle {
+  font-size: $font-size-xxl;
+  font-weight: $font-weight-bold;
+  color: $color-text-primary;
+}
+
+.heroDesc {
+  font-size: $font-size-sm;
+  color: $color-text-secondary;
+  line-height: $line-height-loose;
+}
+
+.startCard {
+  background: $color-bg-card;
+  border-radius: $radius-lg;
+  padding: 32rpx;
+  box-shadow: $shadow-card;
+  display: flex;
+  flex-direction: column;
+  gap: 24rpx;
+}
+
+.randomBtn {
+  height: $button-height-lg;
+  border-radius: $radius-button;
+  background: linear-gradient(135deg, $color-primary 0%, $color-primary-light 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  &:active {
+    opacity: 0.9;
+    transform: scale(0.99);
+  }
+}
+
+.randomBtnText {
+  color: $color-text-white;
+  font-size: $font-size-lg;
+  font-weight: $font-weight-semibold;
+}
+
+.pickLabel {
+  text-align: center;
+  font-size: $font-size-xs;
+  color: $color-text-tertiary;
+}
+
+.pickGrid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16rpx;
+}
+
+.pickItem {
+  width: calc((100% - 32rpx) / 3);
+  background: $color-bg-page;
+  border-radius: $radius-md;
+  padding: 20rpx 12rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8rpx;
+  &:active {
+    background: $color-bg-hover;
+  }
+}
+
+.pickName {
+  font-size: $font-size-sm;
+  font-weight: $font-weight-medium;
+  color: $color-text-primary;
+}
+
+.pickCode {
+  font-size: $font-size-xs;
+  color: $color-text-tertiary;
+}
+
+.rules {
+  border-top: 1rpx solid $color-divider;
+  padding-top: 16rpx;
+}
+
+.rulesText {
+  font-size: $font-size-xs;
+  color: $color-text-tertiary;
+  line-height: $line-height-loose;
+}
+
+// 训练界面
+.headCard {
+  background: $color-bg-card;
+  border-radius: $radius-md;
+  padding: 24rpx;
+  box-shadow: $shadow-card;
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+}
+
+.headTop {
+  display: flex;
+  align-items: baseline;
+  gap: 12rpx;
+}
+
+.instName {
+  font-size: $font-size-lg;
+  font-weight: $font-weight-bold;
+  color: $color-text-primary;
+}
+
+.instCode {
+  font-size: $font-size-xs;
+  color: $color-text-tertiary;
+}
+
+.progress {
+  margin-left: auto;
+  font-size: $font-size-xs;
+  color: $color-text-secondary;
+}
+
+.assetRow {
+  display: flex;
+  gap: 24rpx;
+}
+
+.assetCell {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.assetLabel {
+  font-size: $font-size-xs;
+  color: $color-text-tertiary;
+}
+
+.assetValue {
+  font-size: $font-size-xl;
+  font-weight: $font-weight-bold;
+  color: $color-text-primary;
+}
+
+.retUp {
+  font-size: $font-size-xl;
+  font-weight: $font-weight-bold;
+  color: $color-up;
+}
+
+.retDown {
+  font-size: $font-size-xl;
+  font-weight: $font-weight-bold;
+  color: $color-down;
+}
+
+.progressBar {
+  height: 8rpx;
+  background: $color-divider;
+  border-radius: $radius-round;
+  overflow: hidden;
+}
+
+.progressInner {
+  height: 100%;
+  background: $color-primary;
+  border-radius: $radius-round;
+}
+
+.controlBar {
+  display: flex;
+  gap: 16rpx;
+}
+
+.ctrlBtn {
+  flex: 1;
+  height: $button-height-md;
+  border-radius: $radius-button;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: $font-size-md;
+  font-weight: $font-weight-semibold;
+  white-space: nowrap;
+  &:active {
+    opacity: 0.9;
+    transform: scale(0.98);
+  }
+}
+
+.nextBtn {
+  background: $color-primary;
+  color: $color-text-white;
+}
+
+.playBtn {
+  background: $color-bg-card;
+  color: $color-primary;
+  border: 1rpx solid $color-primary;
+}
+
+.settleBtn {
+  background: $color-bg-dark;
+  color: $color-text-white;
+}
+
+.newSession {
+  padding: 16rpx;
+  text-align: center;
+  font-size: $font-size-sm;
+  color: $color-text-tertiary;
+  &:active {
+    opacity: 0.7;
+  }
+}

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/app_info.dart';
 import '../core/app_theme.dart';
 import '../core/format.dart';
+import '../core/responsive.dart';
 import '../core/ui.dart';
 import '../engine/training_log.dart';
 import '../services/user_store.dart';
@@ -21,75 +22,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final sessions = TrainingLog.sessions;
     final count = TrainingLog.count;
 
-    final avgExcess =
-        sessions.isEmpty ? 0.0 : sessions.fold<double>(0, (a, b) => a + b.excess) / sessions.length;
-    final avgDd =
-        sessions.isEmpty ? 0.0 : sessions.fold<double>(0, (a, b) => a + b.maxDrawdown) / sessions.length;
-    final avgWin =
-        sessions.isEmpty ? 0.0 : sessions.fold<double>(0, (a, b) => a + b.winRate) / sessions.length;
+    final avgExcess = sessions.isEmpty
+        ? 0.0
+        : sessions.fold<double>(0, (a, b) => a + b.excess) / sessions.length;
+    final avgDd = sessions.isEmpty
+        ? 0.0
+        : sessions.fold<double>(0, (a, b) => a + b.maxDrawdown) /
+              sessions.length;
+    final avgWin = sessions.isEmpty
+        ? 0.0
+        : sessions.fold<double>(0, (a, b) => a + b.winRate) / sessions.length;
 
     final timing = (0.5 + avgExcess * 4).clamp(0.0, 1.0);
     final risk = (1 - avgDd * 3.2).clamp(0.0, 1.0);
-    final execution = (avgWin * 0.6 + TrainingLog.avgScore / 100 * 0.4).clamp(0.0, 1.0);
-
-    return SafeArea(
-      bottom: false,
-      child: LayoutBuilder(builder: (context, c) {
-        final wide = c.maxWidth >= 960;
-        final pad = wide ? 30.0 : 20.0;
-        final left = <Widget>[
-          _statCard(),
-          const SizedBox(height: 14),
-          _journal(),
-        ];
-        final right = <Widget>[
-          _abilityCard(count, timing: timing, risk: risk, execution: execution),
-          const SizedBox(height: 14),
-          _achievements(count),
-          const SizedBox(height: 14),
-          _settings(context),
-        ];
-        return ListView(
-          padding: EdgeInsets.fromLTRB(pad, 10, pad, 32),
-          children: [
-            Center(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: wide ? 1040 : 760),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('我的档案', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 4),
-                    const Text('每一次复盘，都会留下能力的刻度。',
-                        style: TextStyle(fontSize: 11.5, color: AppColors.textMuted)),
-                    const SizedBox(height: 18),
-                    if (wide)
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(child: Column(children: left)),
-                          const SizedBox(width: 24),
-                          Expanded(child: Column(children: right)),
-                        ],
-                      )
-                    else ...[
-                      ...left,
-                      const SizedBox(height: 14),
-                      ...right,
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ],
-        );
-      }),
+    final execution = (avgWin * 0.6 + TrainingLog.avgScore / 100 * 0.4).clamp(
+      0.0,
+      1.0,
     );
-  }
 
-  Widget _abilityCard(int count,
-      {required double timing, required double risk, required double execution}) {
-    return Container(
+    final abilities = Container(
       padding: const EdgeInsets.fromLTRB(18, 18, 18, 4),
       decoration: AppColors.card(radius: 20),
       child: Column(
@@ -97,8 +48,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
         children: [
           const Text('能力刻度', style: AppText.title),
           const SizedBox(height: 4),
-          const Text('基于历史复盘自动估算，仅作训练参考',
-              style: TextStyle(fontSize: 10, color: AppColors.textMuted)),
+          const Text(
+            '基于历史复盘自动估算，仅作训练参考',
+            style: TextStyle(fontSize: 10, color: AppColors.textMuted),
+          ),
           const SizedBox(height: 18),
           AbilityBar(
             label: '择时能力',
@@ -121,6 +74,63 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ],
       ),
     );
+    final gutter = context.isCompact ? 20.0 : context.pageGutter;
+    return SafeArea(
+      bottom: false,
+      child: ContentWidth(
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(gutter, 10, gutter, 32),
+          children: [
+            const Text(
+              '我的档案',
+              style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              '每一次复盘，都会留下能力的刻度。',
+              style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
+            ),
+            const SizedBox(height: 18),
+            _statCard(),
+            const SizedBox(height: 16),
+            if (!context.isDesktop) ...[
+              _journal(),
+              const SizedBox(height: 14),
+              abilities,
+              const SizedBox(height: 14),
+              _achievements(count),
+              const SizedBox(height: 14),
+              _settings(context),
+            ] else
+              Row(
+                key: const ValueKey('profile-desktop-columns'),
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      children: [
+                        _journal(),
+                        const SizedBox(height: 16),
+                        abilities,
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      children: [
+                        _achievements(count),
+                        const SizedBox(height: 16),
+                        _settings(context),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _journal() {
@@ -133,25 +143,40 @@ class _ProfileScreenState extends State<ProfileScreen> {
         children: [
           Row(
             children: [
-              const Icon(Icons.storage_rounded, size: 16, color: AppColors.brand),
+              const Icon(
+                Icons.storage_rounded,
+                size: 16,
+                color: AppColors.brand,
+              ),
               const SizedBox(width: 8),
               const Text('交易记录', style: AppText.title),
               const Spacer(),
-              Text('已保存 ${UserStore.totalTrades} 笔',
-                  style: const TextStyle(fontSize: 10, color: AppColors.textMuted)),
+              Text(
+                '已保存 ${UserStore.totalTrades} 笔',
+                style: const TextStyle(
+                  fontSize: 10,
+                  color: AppColors.textMuted,
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 6),
           Text(
             '用户 ${UserStore.userId.isEmpty ? '本地交易员' : UserStore.userId} · 交易时间落库并绑定当前用户',
             maxLines: 2,
-            style: const TextStyle(fontSize: 10, color: AppColors.textMuted, height: 1.5),
+            style: const TextStyle(
+              fontSize: 10,
+              color: AppColors.textMuted,
+              height: 1.5,
+            ),
           ),
           if (trades.isEmpty)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 16),
-              child: Text('开始一局训练并下单，记录会保存在本地数据库。',
-                  style: TextStyle(fontSize: 11, color: AppColors.textMuted)),
+              child: Text(
+                '开始一局训练并下单，记录会保存在本地数据库。',
+                style: TextStyle(fontSize: 11, color: AppColors.textMuted),
+              ),
             )
           else
             for (final t in trades) ...[
@@ -169,40 +194,52 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           .withValues(alpha: .14),
                       borderRadius: BorderRadius.circular(7),
                     ),
-                    child: Text(t.side == 'buy' ? '买' : '卖',
-                        style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                            color: t.side == 'buy' ? AppColors.up : AppColors.down)),
+                    child: Text(
+                      t.side == 'buy' ? '买' : '卖',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        color: t.side == 'buy' ? AppColors.up : AppColors.down,
+                      ),
+                    ),
                   ),
                   const SizedBox(width: 9),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('${t.name}  ${t.qty} 股 @ ${fmtPrice(t.price)}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w600,
-                                fontFeatures: [FontFeature.tabularFigures()])),
+                        Text(
+                          '${t.name}  ${t.qty} 股 @ ${fmtPrice(t.price)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                        ),
                         const SizedBox(height: 2),
                         Text(
                           '${t.mode == 'intraday' ? '分时' : '日线'} · 行情 ${two(t.barTime.month)}/${two(t.barTime.day)} ${two(t.barTime.hour)}:${two(t.barTime.minute)} · 下单 ${two(t.placedAt.hour)}:${two(t.placedAt.minute)}:${two(t.placedAt.second)}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 9.5, color: AppColors.textMuted),
+                          style: const TextStyle(
+                            fontSize: 9.5,
+                            color: AppColors.textMuted,
+                          ),
                         ),
                       ],
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Text('费 ¥${t.fee.toStringAsFixed(2)}',
-                      style: const TextStyle(
-                          fontSize: 9.5,
-                          color: AppColors.textMuted,
-                          fontFeatures: [FontFeature.tabularFigures()])),
+                  Text(
+                    '费 ¥${t.fee.toStringAsFixed(2)}',
+                    style: const TextStyle(
+                      fontSize: 9.5,
+                      color: AppColors.textMuted,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
                 ],
               ),
             ],
@@ -229,15 +266,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: AppColors.borderSoft),
       ),
-      child: Column(
-        children: [
-          Row(children: items.sublist(0, 2).map(_statCell).toList()),
-          const SizedBox(height: 16),
-          Divider(height: 1, color: Colors.white.withValues(alpha: .06)),
-          const SizedBox(height: 16),
-          Row(children: items.sublist(2, 4).map(_statCell).toList()),
-        ],
-      ),
+      child: context.isCompact
+          ? Column(
+              children: [
+                Row(children: items.sublist(0, 2).map(_statCell).toList()),
+                const SizedBox(height: 16),
+                Divider(height: 1, color: Colors.white.withValues(alpha: .06)),
+                const SizedBox(height: 16),
+                Row(children: items.sublist(2, 4).map(_statCell).toList()),
+              ],
+            )
+          : Row(children: items.map(_statCell).toList()),
     );
   }
 
@@ -246,14 +285,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(item.$1, style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted)),
+          Text(
+            item.$1,
+            style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+          ),
           const SizedBox(height: 6),
-          Text(item.$2,
-              style: const TextStyle(
-                  fontSize: 27,
-                  fontWeight: FontWeight.w700,
-                  height: 1,
-                  fontFeatures: [FontFeature.tabularFigures()])),
+          Text(
+            item.$2,
+            style: const TextStyle(
+              fontSize: 27,
+              fontWeight: FontWeight.w700,
+              height: 1,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
         ],
       ),
     );
@@ -263,7 +308,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final items = <(IconData, String, String, bool)>[
       (Icons.flag_outlined, '第一局', '完成首次复盘', count >= 1),
       (Icons.local_fire_department_outlined, '连练三局', '累计完成 3 局', count >= 3),
-      (Icons.workspace_premium_outlined, '80 分俱乐部', '单局评分达到 80', TrainingLog.bestScore >= 80),
+      (
+        Icons.workspace_premium_outlined,
+        '80 分俱乐部',
+        '单局评分达到 80',
+        TrainingLog.bestScore >= 80,
+      ),
       (Icons.military_tech_outlined, '百炼成钢', '累计完成 30 局', count >= 30),
     ];
     return Container(
@@ -284,7 +334,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
             children: items.map((e) {
               final unlocked = e.$4;
               return Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
                 decoration: BoxDecoration(
                   color: unlocked
                       ? AppColors.gold.withValues(alpha: .07)
@@ -307,8 +360,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             : AppColors.surfaceHigh,
                         shape: BoxShape.circle,
                       ),
-                      child: Icon(e.$1,
-                          size: 17, color: unlocked ? AppColors.gold : AppColors.textMuted),
+                      child: Icon(
+                        e.$1,
+                        size: 17,
+                        color: unlocked ? AppColors.gold : AppColors.textMuted,
+                      ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -316,16 +372,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         mainAxisAlignment: MainAxisAlignment.center,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(e.$2,
-                              style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: unlocked ? AppColors.textPrimary : AppColors.textMuted)),
+                          Text(
+                            e.$2,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: unlocked
+                                  ? AppColors.textPrimary
+                                  : AppColors.textMuted,
+                            ),
+                          ),
                           const SizedBox(height: 2),
-                          Text(e.$3,
-                              style: const TextStyle(fontSize: 9, color: AppColors.textMuted),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis),
+                          Text(
+                            e.$3,
+                            style: const TextStyle(
+                              fontSize: 9,
+                              color: AppColors.textMuted,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ],
                       ),
                     ),
@@ -357,8 +423,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
             '日线数据源',
             UserStore.dailySourceLabel,
             onTap: () async {
-              final next =
-                  UserStore.dailySource == 'akshare' ? 'baostock' : 'akshare';
+              final next = UserStore.dailySource == 'akshare'
+                  ? 'baostock'
+                  : 'akshare';
               await UserStore.setDailySource(next);
               if (mounted) setState(() {});
             },
@@ -405,7 +472,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
           children: [
             const Text(
               '在 itick.org 控制台获取 API Key，粘贴后训练将优先使用真实行情，失败会自动回退本地沙盒。',
-              style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary, height: 1.6),
+              style: TextStyle(
+                fontSize: 11.5,
+                color: AppColors.textSecondary,
+                height: 1.6,
+              ),
             ),
             const SizedBox(height: 14),
             TextField(
@@ -442,13 +513,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
     setState(() {});
     ScaffoldMessenger.of(this.context).showSnackBar(
       SnackBar(
-        content: Text(result.trim().isEmpty ? '已切换为本地沙盒行情' : '已保存，下一次开始训练将拉取 iTick 真实行情'),
+        content: Text(
+          result.trim().isEmpty ? '已切换为本地沙盒行情' : '已保存，下一次开始训练将拉取 iTick 真实行情',
+        ),
         duration: const Duration(seconds: 3),
       ),
     );
   }
 
-  Widget _settingRow(IconData icon, String label, String value, {VoidCallback? onTap}) {
+  Widget _settingRow(
+    IconData icon,
+    String label,
+    String value, {
+    VoidCallback? onTap,
+  }) {
     return InkWell(
       onTap: onTap,
       child: Padding(
@@ -457,12 +535,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
           children: [
             Icon(icon, size: 16, color: AppColors.textMuted),
             const SizedBox(width: 10),
-            Text(label, style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 12.5,
+                color: AppColors.textSecondary,
+              ),
+            ),
             const Spacer(),
-            Text(value, style: const TextStyle(fontSize: 11, color: AppColors.textMuted)),
+            Text(
+              value,
+              style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+            ),
             if (onTap != null) ...[
               const SizedBox(width: 4),
-              const Icon(Icons.chevron_right_rounded, size: 15, color: AppColors.textMuted),
+              const Icon(
+                Icons.chevron_right_rounded,
+                size: 15,
+                color: AppColors.textMuted,
+              ),
             ],
           ],
         ),

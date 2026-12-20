@@ -65,6 +65,16 @@ class AppColors {
       );
 }
 
+/// 情绪阶段配色，今日K线与情绪根因页共用同一套语义色。
+Color sentimentPhaseColor(String phase) => switch (phase) {
+  '高潮' => AppColors.up,
+  '发酵' => const Color(0xFFFF8A4C),
+  '分歧' => AppColors.gold,
+  '修复' => AppColors.brandBright,
+  '冰点' => const Color(0xFF4FD1C5),
+  _ => AppColors.down,
+};
+
 /// 字号阶梯，避免到处出现 9px 小字
 class AppText {
   static const display = TextStyle(fontSize: 26, fontWeight: FontWeight.w700, height: 1.25);

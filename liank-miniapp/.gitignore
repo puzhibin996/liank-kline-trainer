@@ -1,0 +1,9 @@
+/.miniapp/
+/node_modules/
+**/node_modules/
+/.auth/
+/.pai/
+/.swc/
+/dist/
+/.env
+/.env.*

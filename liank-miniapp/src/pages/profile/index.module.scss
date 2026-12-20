@@ -1,0 +1,278 @@
+@use '@/styles/variables.scss' as *;
+
+.page {
+  min-height: 100vh;
+  padding: $page-padding;
+  background: $color-bg-page;
+}
+
+.userCard {
+  display: flex;
+  align-items: center;
+  gap: 24rpx;
+  background: linear-gradient(135deg, $color-primary 0%, $color-primary-dark 100%);
+  border-radius: $radius-lg;
+  padding: 40rpx 32rpx;
+  margin-bottom: 24rpx;
+}
+
+.avatar {
+  width: 96rpx;
+  height: 96rpx;
+  border-radius: $radius-round;
+  background: rgba(255, 255, 255, 0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.avatarText {
+  color: $color-text-white;
+  font-size: 48rpx;
+  font-weight: $font-weight-bold;
+}
+
+.avatarBtn {
+  width: 96rpx;
+  height: 96rpx;
+  min-width: 96rpx;
+  padding: 0;
+  margin: 0;
+  border-radius: $radius-round;
+  background: rgba(255, 255, 255, 0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  line-height: 1;
+  &::after {
+    border: none;
+  }
+}
+
+.avatarImg {
+  width: 96rpx;
+  height: 96rpx;
+  border-radius: $radius-round;
+  background-size: cover;
+  background-position: center;
+  background-color: rgba(255, 255, 255, 0.2);
+}
+
+.avatarPlus {
+  color: $color-text-white;
+  font-size: 44rpx;
+  line-height: 1;
+}
+
+.nickInput {
+  color: $color-text-white;
+  font-size: $font-size-lg;
+  font-weight: $font-weight-semibold;
+  min-height: 40rpx;
+}
+
+.syncBar {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  padding: 0 8rpx 16rpx;
+}
+
+.dotOk {
+  width: 12rpx;
+  height: 12rpx;
+  border-radius: $radius-round;
+  background: $color-success;
+}
+
+.dotBusy {
+  width: 12rpx;
+  height: 12rpx;
+  border-radius: $radius-round;
+  background: $color-warning;
+}
+
+.dotOff {
+  width: 12rpx;
+  height: 12rpx;
+  border-radius: $radius-round;
+  background: $color-text-disabled;
+}
+
+.syncText {
+  font-size: $font-size-xs;
+  color: $color-text-tertiary;
+}
+
+.tipCard {
+  background: #fff8e6;
+  border: 1rpx solid #ffe0a3;
+  border-radius: $radius-md;
+  padding: 20rpx 24rpx;
+  margin-bottom: 16rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.tipTitle {
+  font-size: $font-size-sm;
+  font-weight: $font-weight-semibold;
+  color: #8a5a00;
+}
+
+.tipText {
+  font-size: $font-size-xs;
+  color: #9c6a12;
+  line-height: $line-height-loose;
+}
+
+.userInfo {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.userName {
+  color: $color-text-white;
+  font-size: $font-size-lg;
+  font-weight: $font-weight-semibold;
+}
+
+.userDesc {
+  color: rgba(255, 255, 255, 0.75);
+  font-size: $font-size-xs;
+}
+
+.userBadge {
+  padding: 8rpx 20rpx;
+  border-radius: $radius-round;
+  background: rgba(255, 255, 255, 0.2);
+  color: $color-text-white;
+  font-size: $font-size-xs;
+}
+
+.statRow {
+  display: flex;
+  gap: 16rpx;
+  margin-bottom: 16rpx;
+}
+
+.historyHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 32rpx 0 16rpx;
+}
+
+.historyTitle {
+  font-size: $font-size-md;
+  font-weight: $font-weight-semibold;
+  color: $color-text-primary;
+}
+
+.clearBtn {
+  padding: 6rpx 24rpx;
+  border-radius: $radius-round;
+  border: 1rpx solid $color-border;
+  color: $color-text-secondary;
+  font-size: $font-size-xs;
+  &:active {
+    opacity: 0.8;
+  }
+}
+
+.emptyCard {
+  background: $color-bg-card;
+  border-radius: $radius-md;
+  padding: 64rpx 32rpx;
+  box-shadow: $shadow-card;
+  display: flex;
+  justify-content: center;
+}
+
+.emptyText {
+  font-size: $font-size-sm;
+  color: $color-text-tertiary;
+  text-align: center;
+}
+
+.historyList {
+  background: $color-bg-card;
+  border-radius: $radius-md;
+  box-shadow: $shadow-card;
+  overflow: hidden;
+}
+
+.historyItem {
+  display: flex;
+  align-items: center;
+  padding: 24rpx;
+  border-bottom: 1rpx solid $color-divider;
+}
+
+.historyLeft {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+
+.historyName {
+  font-size: $font-size-md;
+  font-weight: $font-weight-medium;
+  color: $color-text-primary;
+}
+
+.historyDate {
+  font-size: $font-size-xs;
+  color: $color-text-tertiary;
+}
+
+.historyRight {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6rpx;
+}
+
+.histUp {
+  font-size: $font-size-md;
+  font-weight: $font-weight-bold;
+  color: $color-up;
+}
+
+.histDown {
+  font-size: $font-size-md;
+  font-weight: $font-weight-bold;
+  color: $color-down;
+}
+
+.historyTrades {
+  font-size: $font-size-xs;
+  color: $color-text-secondary;
+}
+
+.aboutCard {
+  margin-top: 32rpx;
+  background: $color-bg-card;
+  border-radius: $radius-md;
+  padding: 24rpx;
+  box-shadow: $shadow-card;
+}
+
+.aboutTitle {
+  display: block;
+  font-size: $font-size-md;
+  font-weight: $font-weight-semibold;
+  color: $color-text-primary;
+  margin-bottom: 12rpx;
+}
+
+.aboutText {
+  font-size: $font-size-sm;
+  color: $color-text-secondary;
+  line-height: $line-height-loose;
+}

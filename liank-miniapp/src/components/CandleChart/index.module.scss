@@ -1,0 +1,66 @@
+@use '@/styles/variables.scss' as *;
+
+.chart {
+  width: 100%;
+  background: $color-bg-card;
+  border-radius: $radius-md;
+  overflow: hidden;
+}
+
+.infoBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12rpx;
+  padding: 16rpx 20rpx 8rpx;
+  font-size: $font-size-xs;
+  color: $color-text-secondary;
+}
+
+.infoDate {
+  color: $color-text-primary;
+  font-weight: $font-weight-medium;
+}
+
+.infoItem {
+  color: $color-text-secondary;
+}
+
+.infoUp {
+  color: $color-up;
+  font-weight: $font-weight-medium;
+}
+
+.infoDown {
+  color: $color-down;
+  font-weight: $font-weight-medium;
+}
+
+.canvas {
+  width: 100%;
+  display: block;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  padding: 8rpx 20rpx 16rpx;
+}
+
+.toolBtn {
+  padding: 6rpx 16rpx;
+  border: 1rpx solid $color-border;
+  border-radius: $radius-sm;
+  font-size: $font-size-xs;
+  color: $color-text-secondary;
+  &:active {
+    background: $color-bg-hover;
+  }
+}
+
+.toolHint {
+  margin-left: auto;
+  font-size: 20rpx;
+  color: $color-text-tertiary;
+}

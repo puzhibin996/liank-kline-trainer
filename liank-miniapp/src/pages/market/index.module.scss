@@ -1,0 +1,378 @@
+@use '@/styles/variables.scss' as *;
+
+.page {
+  min-height: 100vh;
+  padding: $page-padding;
+  background: $color-bg-page;
+}
+
+// ---------- 概览 ----------
+.overview {
+  background: linear-gradient(135deg, #1e2947 0%, #131722 100%);
+  border-radius: $radius-lg;
+  padding: 28rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+
+.overviewHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.overviewTitle {
+  color: $color-text-white;
+  font-size: $font-size-lg;
+  font-weight: $font-weight-bold;
+}
+
+.overviewTime {
+  color: rgba(255, 255, 255, 0.6);
+  font-size: $font-size-xs;
+}
+
+.ovRight {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.liveTag {
+  padding: 2rpx 12rpx;
+  border-radius: $radius-xs;
+  background: rgba(245, 63, 63, 0.18);
+}
+
+.snapTag {
+  padding: 2rpx 12rpx;
+  border-radius: $radius-xs;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.liveTagText {
+  font-size: 20rpx;
+  color: rgba(255, 255, 255, 0.86);
+}
+
+.refreshBtn {
+  padding: 4rpx 16rpx;
+  border-radius: $radius-round;
+  border: 1rpx solid rgba(255, 255, 255, 0.4);
+  &:active {
+    opacity: 0.7;
+  }
+}
+
+.refreshText {
+  font-size: 20rpx;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.overviewStats {
+  display: flex;
+  gap: 16rpx;
+  margin-top: 4rpx;
+}
+
+.ovCell {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+
+.ovLabel {
+  color: rgba(255, 255, 255, 0.55);
+  font-size: $font-size-xs;
+}
+
+.ovUp {
+  color: $color-up;
+  font-size: $font-size-xl;
+  font-weight: $font-weight-bold;
+}
+
+.ovDown {
+  color: $color-down;
+  font-size: $font-size-xl;
+  font-weight: $font-weight-bold;
+}
+
+.overviewSource {
+  color: rgba(255, 255, 255, 0.4);
+  font-size: 20rpx;
+}
+
+// ---------- 分段切换 ----------
+.tabBar {
+  display: flex;
+  white-space: nowrap;
+  margin: 24rpx 0 16rpx;
+}
+
+.tabChip {
+  display: inline-flex;
+  align-items: center;
+  padding: 12rpx 28rpx;
+  margin-right: 16rpx;
+  border-radius: $radius-round;
+  background: $color-bg-card;
+  font-size: $font-size-sm;
+  color: $color-text-secondary;
+  &:active {
+    opacity: 0.85;
+  }
+}
+
+.tabActive {
+  background: $color-primary;
+  color: $color-text-white;
+  font-weight: $font-weight-medium;
+}
+
+// ---------- 列表 ----------
+.list {
+  background: $color-bg-card;
+  border-radius: $radius-md;
+  box-shadow: $shadow-card;
+  overflow: hidden;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  padding: 22rpx 24rpx;
+  border-bottom: 1rpx solid $color-divider;
+  &:last-child {
+    border-bottom: none;
+  }
+}
+
+.rank {
+  width: 36rpx;
+  text-align: center;
+  font-size: $font-size-sm;
+  color: $color-text-tertiary;
+}
+
+.rankTop {
+  color: $color-primary;
+  font-weight: $font-weight-bold;
+}
+
+.rowMain {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+  min-width: 0;
+}
+
+.rowTitleLine {
+  display: flex;
+  align-items: baseline;
+  gap: 12rpx;
+}
+
+.rowName {
+  font-size: $font-size-md;
+  font-weight: $font-weight-semibold;
+  color: $color-text-primary;
+}
+
+.rowSub {
+  font-size: $font-size-xs;
+  color: $color-text-tertiary;
+}
+
+.rowMeta {
+  font-size: $font-size-xs;
+  color: $color-text-tertiary;
+}
+
+.subUp {
+  font-size: $font-size-xs;
+  color: $color-up;
+  font-weight: $font-weight-medium;
+}
+
+.subDown {
+  font-size: $font-size-xs;
+  color: $color-down;
+  font-weight: $font-weight-medium;
+}
+
+.pctUp {
+  min-width: 118rpx;
+  padding: 10rpx 12rpx;
+  border-radius: $radius-sm;
+  background: $color-up-bg;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pctDown {
+  min-width: 118rpx;
+  padding: 10rpx 12rpx;
+  border-radius: $radius-sm;
+  background: $color-down-bg;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pctText {
+  font-size: $font-size-sm;
+  font-weight: $font-weight-semibold;
+}
+
+.pctUp .pctText {
+  color: $color-up;
+}
+
+.pctDown .pctText {
+  color: $color-down;
+}
+
+// ---------- 资金流条 ----------
+.flowTrack {
+  height: 8rpx;
+  background: $color-divider;
+  border-radius: $radius-round;
+  overflow: hidden;
+}
+
+.flowBarUp {
+  height: 100%;
+  background: $color-up;
+  border-radius: $radius-round;
+}
+
+.flowBarDown {
+  height: 100%;
+  background: $color-down;
+  border-radius: $radius-round;
+}
+
+// ---------- 龙头卡片 ----------
+.leaderList {
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+}
+
+.leaderCard {
+  background: $color-bg-card;
+  border-radius: $radius-md;
+  box-shadow: $shadow-card;
+  padding: 24rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+
+.leaderHead {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.leaderTag {
+  padding: 4rpx 14rpx;
+  border-radius: $radius-xs;
+  background: rgba(43, 90, 237, 0.1);
+}
+
+.leaderTagText {
+  font-size: 20rpx;
+  color: $color-primary;
+}
+
+.leaderName {
+  font-size: $font-size-md;
+  font-weight: $font-weight-semibold;
+  color: $color-text-primary;
+}
+
+.leaderCode {
+  font-size: $font-size-xs;
+  color: $color-text-tertiary;
+  flex: 1;
+}
+
+.leaderBody {
+  display: flex;
+  gap: 20rpx;
+  align-items: stretch;
+}
+
+.spark {
+  width: 300rpx;
+  height: 140rpx;
+  display: flex;
+  align-items: flex-end;
+  gap: 4rpx;
+}
+
+.sparkBar {
+  flex: 1;
+  border-radius: 2rpx;
+}
+
+.leaderStats {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8rpx;
+}
+
+.leaderStat {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.leaderStatLabel {
+  font-size: $font-size-xs;
+  color: $color-text-tertiary;
+}
+
+.leaderStatValue {
+  font-size: $font-size-sm;
+  font-weight: $font-weight-medium;
+  color: $color-text-primary;
+}
+
+.leaderFoot {
+  font-size: 20rpx;
+  color: $color-text-tertiary;
+}
+
+// ---------- 重点标的 ----------
+.quoteRight {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6rpx;
+}
+
+.quotePrice {
+  font-size: $font-size-md;
+  font-weight: $font-weight-semibold;
+  color: $color-text-primary;
+}
+
+.disclaimerBox {
+  padding: 20rpx 24rpx;
+}
+
+.disclaimer {
+  font-size: 20rpx;
+  color: $color-text-tertiary;
+  line-height: $line-height-loose;
+}

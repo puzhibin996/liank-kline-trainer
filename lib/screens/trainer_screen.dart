@@ -1,18 +1,25 @@
 import 'dart:async';
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/app_theme.dart';
 import '../core/format.dart';
+import '../core/responsive.dart';
 import '../core/ui.dart';
 import '../data/indicators.dart';
 import '../data/repository.dart';
 import '../engine/replay_engine.dart';
 import '../engine/training_log.dart';
 import '../models/models.dart';
+import '../services/after_close_training.dart';
+import '../services/news_analysis_service.dart';
 import '../services/user_store.dart';
 import '../widgets/candle_chart.dart';
+import '../widgets/today_news_sheet.dart';
+import 'forum_screen.dart';
 import 'review_screen.dart';
 
 Future<void> startTraining(
@@ -20,18 +27,35 @@ Future<void> startTraining(
   String? code,
   String? strategyId,
   TrainingMode mode = TrainingMode.daily,
+  bool afterClose = false,
 }) {
-  return Navigator.of(context).push(MaterialPageRoute(
-    builder: (_) => TrainerScreen(code: code, strategyId: strategyId, mode: mode),
-  ));
+  return Navigator.of(context).push(
+    MaterialPageRoute(
+      builder: (_) => TrainerScreen(
+        code: code,
+        strategyId: strategyId,
+        mode: mode,
+        afterClose: afterClose,
+      ),
+    ),
+  );
 }
 
 class TrainerScreen extends StatefulWidget {
-  const TrainerScreen({super.key, this.code, this.strategyId, this.mode = TrainingMode.daily});
+  const TrainerScreen({
+    super.key,
+    this.code,
+    this.strategyId,
+    this.mode = TrainingMode.daily,
+    this.afterClose = false,
+  });
 
   final String? code;
   final String? strategyId;
   final TrainingMode mode;
+
+  /// 盘后当日盘面：交易日 15:05–23:55 可用，固定走当日 5 分钟并弹出消息面。
+  final bool afterClose;
 
   @override
   State<TrainerScreen> createState() => _TrainerScreenState();
@@ -48,9 +72,19 @@ class _TrainerScreenState extends State<TrainerScreen> {
   bool _finishing = false;
   bool _allowPop = false;
   double _ratio = .5;
-  late TrainingMode _mode = widget.mode;
+  final TextEditingController _qtyInput = TextEditingController();
+  int? _qtyOverride;
+  late TrainingMode _mode = widget.afterClose
+      ? TrainingMode.intraday
+      : widget.mode;
   late final String _sessionId =
       'S${DateTime.now().millisecondsSinceEpoch.toRadixString(36).toUpperCase()}';
+
+  TodayTrainingSession? _today;
+  final Set<int> _shownNews = {};
+  bool _newsSheetOpen = false;
+  String? _blocked;
+  int _newsTrades = 0;
 
   String? _flashText;
   Color _flashColor = AppColors.textPrimary;
@@ -67,9 +101,45 @@ class _TrainerScreenState extends State<TrainerScreen> {
     setState(() {
       _engine = null;
       _error = null;
+      _blocked = null;
+      _today = null;
+      _shownNews.clear();
+      _newsSheetOpen = false;
+      _newsTrades = 0;
+      _qtyOverride = null;
+      _qtyInput.clear();
     });
     old?.dispose();
+
+    if (widget.afterClose) {
+      final status = AfterCloseWindow.status();
+      if (!status.open) {
+        if (!mounted) return;
+        setState(() {
+          _allowPop = true;
+          _blocked =
+              '${status.label} · ${status.hint}\n\n${AfterCloseWindow.ruleText}';
+        });
+        return;
+      }
+    }
+
     try {
+      if (widget.afterClose) {
+        final prepared = await AfterCloseTrainingService.prepare(
+          code: widget.code,
+        );
+        if (!mounted) return;
+        final engine = ReplayEngine(session: prepared.session);
+        engine.onEnd = () => _scheduleAutoFinish(engine);
+        setState(() {
+          _today = prepared;
+          _engine = engine;
+          _intradayDailyView = false;
+        });
+        return;
+      }
+
       final session = await MarketRepository.buildSession(
         code: widget.code,
         strategyId: widget.strategyId,
@@ -84,11 +154,15 @@ class _TrainerScreenState extends State<TrainerScreen> {
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = e);
+      setState(() {
+        _error = e;
+        if (widget.afterClose) _allowPop = true;
+      });
     }
   }
 
   Future<void> _switchMode(TrainingMode mode) async {
+    if (widget.afterClose) return;
     if (mode == _mode) return;
     setState(() {
       _mode = mode;
@@ -109,6 +183,7 @@ class _TrainerScreenState extends State<TrainerScreen> {
   @override
   void dispose() {
     _flashTimer?.cancel();
+    _qtyInput.dispose();
     _engine?.dispose();
     super.dispose();
   }
@@ -116,103 +191,196 @@ class _TrainerScreenState extends State<TrainerScreen> {
   @override
   Widget build(BuildContext context) {
     final engine = _engine;
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.space): () => _engine?.togglePlay(),
-        const SingleActivator(LogicalKeyboardKey.arrowRight): () {
-          final e = _engine;
-          if (e != null && e.barsLeft > 0 && !e.isPlaying) e.step(1);
-        },
-        const SingleActivator(LogicalKeyboardKey.keyB): () {
-          final e = _engine;
-          if (e != null && e.allowTrading) _trade(e, TradeAction.buy);
-        },
-        const SingleActivator(LogicalKeyboardKey.keyS): () {
-          final e = _engine;
-          if (e != null && e.allowTrading) _trade(e, TradeAction.sell);
-        },
-        const SingleActivator(LogicalKeyboardKey.escape): () {
-          if (_immersive) setState(() => _immersive = false);
-        },
+    return PopScope(
+      canPop: _allowPop,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        final current = _engine;
+        if (current != null) _confirmExit(current);
       },
-      child: Focus(
-        autofocus: true,
-        child: PopScope(
-          canPop: _allowPop,
-          onPopInvokedWithResult: (didPop, result) {
-            if (didPop) return;
-            final current = _engine;
-            if (current != null) _confirmExit(current);
-          },
-          child: Scaffold(
-            body: DecoratedBox(
-              decoration: const BoxDecoration(
-                gradient: RadialGradient(
-                  center: Alignment(0, -.9),
-                  radius: 1.15,
-                  colors: [Color(0xFF16203A), AppColors.bgSoft, AppColors.bg],
-                  stops: [0, .55, 1],
-                ),
-              ),
-              child: SafeArea(
-                child: engine == null ? _placeholder() : _loadedBody(engine),
-              ),
+      child: Scaffold(
+        body: DecoratedBox(
+          decoration: const BoxDecoration(
+            gradient: RadialGradient(
+              center: Alignment(0, -.9),
+              radius: 1.15,
+              colors: [Color(0xFF16203A), AppColors.bgSoft, AppColors.bg],
+              stops: [0, .55, 1],
             ),
+          ),
+          child: SafeArea(
+            child: engine == null
+                ? _placeholder()
+                : AnimatedBuilder(
+                    animation: engine,
+                    builder: (context, _) {
+                      if (_today != null) {
+                        WidgetsBinding.instance.addPostFrameCallback(
+                          (_) => _maybeShowNews(engine),
+                        );
+                      }
+                      return _content(engine);
+                    },
+                  ),
           ),
         ),
       ),
     );
   }
 
-  Widget _loadedBody(ReplayEngine engine) {
-    return AnimatedBuilder(
-      animation: engine,
-      builder: (context, _) => _content(engine),
+  Widget _content(ReplayEngine engine) {
+    return LayoutBuilder(
+      builder: (context, c) {
+        // 视口偏矮时切换紧凑布局，保证图表仍有足够高度
+        final compact = c.maxHeight < 720;
+        return Stack(
+          children: [
+            if (c.maxWidth >= Breakpoints.desktop)
+              ContentWidth(
+                maxWidth: 1800,
+                child: Padding(
+                  key: const ValueKey('trainer-desktop-layout'),
+                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+                  child: Column(
+                    children: [
+                      if (!_immersive) _topBar(engine, compact: false),
+                      Expanded(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(
+                              child: Container(
+                                clipBehavior: Clip.antiAlias,
+                                decoration: AppColors.card(radius: 20),
+                                child: Column(
+                                  children: [
+                                    if (!_immersive)
+                                      _toolbar(engine, compact: false),
+                                    Expanded(
+                                      child: _chart(engine, compact: false),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 18),
+                            SizedBox(
+                              width: c.maxWidth >= 1500 ? 360 : 330,
+                              child: Align(
+                                alignment: Alignment.topCenter,
+                                child: SingleChildScrollView(
+                                  child: _deck(engine, desktop: true),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            else
+              Column(
+                children: [
+                  if (!_immersive) _topBar(engine, compact: compact),
+                  if (!_immersive) _toolbar(engine, compact: compact),
+                  Expanded(child: _chart(engine, compact: compact)),
+                  _deck(engine),
+                ],
+              ),
+            if (_immersive)
+              Positioned(
+                top: 10,
+                right: 14,
+                child: GlassChip(
+                  label: '退出全屏',
+                  icon: Icons.fullscreen_exit_rounded,
+                  onTap: () => setState(() => _immersive = false),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 
-  Widget _content(ReplayEngine engine) {
-    return LayoutBuilder(builder: (context, c) {
-      // 视口偏矮时切换紧凑布局，保证图表仍有足够高度
-      final compact = c.maxHeight < 720;
-      final wide = c.maxWidth >= 900;
-      return Stack(
-        children: [
-          Column(
+  Widget _placeholder() {
+    if (_blocked != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              if (!_immersive) _topBar(engine, compact: compact),
-              if (!_immersive) _toolbar(engine, compact: compact),
-              Expanded(child: _chart(engine, compact: compact)),
-              _deck(engine, wide: wide),
+              const Icon(
+                Icons.schedule_rounded,
+                size: 38,
+                color: AppColors.gold,
+              ),
+              const SizedBox(height: 14),
+              const Text('盘后训练暂未开放', style: AppText.title),
+              const SizedBox(height: 12),
+              Text(
+                _blocked!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  color: AppColors.textSecondary,
+                  height: 1.7,
+                ),
+              ),
+              const SizedBox(height: 18),
+              OutlinedButton(
+                onPressed: () => Navigator.of(context).maybePop(),
+                child: const Text('返回大厅'),
+              ),
             ],
           ),
-          if (_immersive)
-            Positioned(
-              top: 10,
-              right: 14,
-              child: GlassChip(
-                label: '退出全屏',
-                icon: Icons.fullscreen_exit_rounded,
-                onTap: () => setState(() => _immersive = false),
-              ),
-            ),
-        ],
+        ),
       );
-    });
-  }
-
-  Widget _placeholder() {
+    }
     if (_error != null) {
       return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.cloud_off_rounded, size: 36, color: AppColors.textMuted),
-            const SizedBox(height: 14),
-            const Text('行情加载失败', style: AppText.title),
-            const SizedBox(height: 16),
-            OutlinedButton(onPressed: _load, child: const Text('重新加载')),
-          ],
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.cloud_off_rounded,
+                size: 36,
+                color: AppColors.textMuted,
+              ),
+              const SizedBox(height: 14),
+              const Text('行情加载失败', style: AppText.title),
+              const SizedBox(height: 8),
+              Text(
+                _error.toString().replaceFirst('Exception: ', ''),
+                textAlign: TextAlign.center,
+                maxLines: 4,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: AppColors.textMuted,
+                  height: 1.6,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Wrap(
+                spacing: 8,
+                alignment: WrapAlignment.center,
+                children: [
+                  OutlinedButton(onPressed: _load, child: const Text('重新加载')),
+                  if (widget.afterClose)
+                    TextButton(
+                      onPressed: () => Navigator.of(context).maybePop(),
+                      child: const Text('返回重新选股'),
+                    ),
+                ],
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -223,7 +391,10 @@ class _TrainerScreenState extends State<TrainerScreen> {
           SizedBox(
             width: 26,
             height: 26,
-            child: CircularProgressIndicator(strokeWidth: 2.4, color: AppColors.brand),
+            child: CircularProgressIndicator(
+              strokeWidth: 2.4,
+              color: AppColors.brand,
+            ),
           ),
           SizedBox(height: 16),
           Text('正在准备训练行情…', style: AppText.label),
@@ -254,25 +425,36 @@ class _TrainerScreenState extends State<TrainerScreen> {
                 Row(
                   children: [
                     Flexible(
-                      child: Text(ins.name,
-                          style: TextStyle(
-                              fontSize: compact ? 15.5 : 17,
-                              fontWeight: FontWeight.w700),
-                          overflow: TextOverflow.ellipsis),
+                      child: Text(
+                        ins.name,
+                        style: TextStyle(
+                          fontSize: compact ? 15.5 : 17,
+                          fontWeight: FontWeight.w700,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                     const SizedBox(width: 6),
-                    Text(ins.code,
-                        style: const TextStyle(
-                            fontSize: 11,
-                            color: AppColors.textMuted,
-                            fontFeatures: [FontFeature.tabularFigures()])),
+                    Text(
+                      ins.code,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppColors.textMuted,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
                   ],
                 ),
                 if (!compact) ...[
                   const SizedBox(height: 2),
                   Text(
-                    '${ins.sector} · ${engine.session.source} · ${fmtDate(engine.candles[engine.startIndex].time)} 起',
-                    style: const TextStyle(fontSize: 10, color: AppColors.textMuted),
+                    _today == null
+                        ? '${ins.sector} · ${engine.session.source} · ${fmtDate(engine.candles[engine.startIndex].time)} 起'
+                        : '${_today!.dateLabel} · 当日 5 分钟 · 消息面 ${_shownNews.length}/${_today!.news.length} 条',
+                    style: const TextStyle(
+                      fontSize: 10,
+                      color: AppColors.textMuted,
+                    ),
                   ),
                 ],
               ],
@@ -283,14 +465,21 @@ class _TrainerScreenState extends State<TrainerScreen> {
             onTap: () => _finish(engine),
             child: Container(
               padding: EdgeInsets.symmetric(
-                  horizontal: compact ? 11 : 14, vertical: compact ? 6 : 8),
+                horizontal: compact ? 11 : 14,
+                vertical: compact ? 6 : 8,
+              ),
               decoration: BoxDecoration(
                 color: AppColors.surface,
                 borderRadius: BorderRadius.circular(999),
                 border: Border.all(color: AppColors.borderSoft),
               ),
-              child: const Text('结束',
-                  style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
+              child: const Text(
+                '结束',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: AppColors.textSecondary,
+                ),
+              ),
             ),
           ),
         ],
@@ -303,19 +492,37 @@ class _TrainerScreenState extends State<TrainerScreen> {
       padding: EdgeInsets.fromLTRB(16, compact ? 2 : 4, 12, compact ? 2 : 4),
       child: Row(
         children: [
-          GlassChip(
-            label: '日线',
-            compact: true,
-            selected: !engine.isIntraday,
-            onTap: () => _switchMode(TrainingMode.daily),
-          ),
-          const SizedBox(width: 6),
-          GlassChip(
-            label: '分时',
-            compact: true,
-            selected: engine.isIntraday,
-            onTap: () => _switchMode(TrainingMode.intraday),
-          ),
+          if (_today == null) ...[
+            GlassChip(
+              label: '日线',
+              compact: true,
+              selected: !engine.isIntraday,
+              onTap: () => _switchMode(TrainingMode.daily),
+            ),
+            const SizedBox(width: 6),
+            GlassChip(
+              label: '分时',
+              compact: true,
+              selected: engine.isIntraday,
+              onTap: () => _switchMode(TrainingMode.intraday),
+            ),
+          ] else ...[
+            const GlassChip(
+              label: '当日分时',
+              icon: Icons.multiline_chart_rounded,
+              compact: true,
+              selected: true,
+              accent: AppColors.gold,
+            ),
+            const SizedBox(width: 6),
+            GlassChip(
+              label: '消息 ${_shownNews.length}/${_today!.news.length}',
+              icon: Icons.campaign_outlined,
+              compact: true,
+              accent: AppColors.gold,
+              onTap: () => _openNewsTimeline(engine),
+            ),
+          ],
           const SizedBox(width: 6),
           Expanded(
             child: Text(
@@ -326,9 +533,10 @@ class _TrainerScreenState extends State<TrainerScreen> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                  fontSize: 10,
-                  color: AppColors.textMuted,
-                  fontFeatures: [FontFeature.tabularFigures()]),
+                fontSize: 10,
+                color: AppColors.textMuted,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
             ),
           ),
           const SizedBox(width: 6),
@@ -355,18 +563,226 @@ class _TrainerScreenState extends State<TrainerScreen> {
     );
   }
 
+  // ---------- 当日消息面 ----------
+
+  void _maybeShowNews(ReplayEngine engine) {
+    final today = _today;
+    if (today == null ||
+        !mounted ||
+        _newsSheetOpen ||
+        _finishing ||
+        _blocked != null) {
+      return;
+    }
+    final cursor = engine.cursor;
+    if (cursor >= engine.candles.length - 1) return;
+    for (final event in today.news) {
+      if (event.barIndex > cursor) continue;
+      if (!_shownNews.add(event.barIndex)) continue;
+      final wasPlaying = engine.isPlaying;
+      engine.stop();
+      setState(() {});
+      _showNewsSheet(event, wasPlaying);
+      return;
+    }
+  }
+
+  Future<void> _showNewsSheet(TodayNewsEvent event, bool wasPlaying) async {
+    if (_newsSheetOpen) return;
+    _newsSheetOpen = true;
+    final today = _today;
+    final total = today?.news.length ?? 1;
+    final index = today == null ? 1 : today.news.indexOf(event) + 1;
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => TodayNewsSheet(
+        event: event,
+        index: index <= 0 ? 1 : index,
+        total: total,
+      ),
+    );
+    _newsSheetOpen = false;
+    if (!mounted) return;
+    setState(() {});
+    if (choice == 'trade') {
+      _newsTrades++;
+      setState(() {});
+      _flash('已暂停回放，结合这条消息在下方控制台决定进出', AppColors.gold);
+    } else if (choice == 'detail') {
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => NewsAnalysisScreen(analysis: event.analysis),
+        ),
+      );
+    } else if (wasPlaying && mounted) {
+      _engine?.play();
+    }
+  }
+
+  Future<void> _openNewsTimeline(ReplayEngine engine) async {
+    final today = _today;
+    if (today == null) return;
+    if (engine.isPlaying) {
+      engine.stop();
+      setState(() {});
+    }
+    final selected = await showModalBottomSheet<TodayNewsEvent>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(ctx).height * .72,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 10, 8, 4),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.campaign_rounded,
+                      size: 18,
+                      color: AppColors.gold,
+                    ),
+                    const SizedBox(width: 8),
+                    const Text('当日消息时间线', style: AppText.h2),
+                    const Spacer(),
+                    Text('选择交易 $_newsTrades 次', style: AppText.tiny),
+                    IconButton(
+                      onPressed: () => Navigator.of(ctx).pop(),
+                      icon: const Icon(Icons.close_rounded, size: 18),
+                    ),
+                  ],
+                ),
+              ),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 20),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    '消息按真实发布时间出现；点开已出现的消息可查看完整多空分析。',
+                    style: AppText.tiny,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Flexible(
+                child: today.news.isEmpty
+                    ? const Padding(
+                        padding: EdgeInsets.fromLTRB(20, 30, 20, 40),
+                        child: Text(
+                          '今日暂无可用的利空/利好快讯，训练仍按当日分时正常进行。',
+                          style: AppText.label,
+                        ),
+                      )
+                    : ListView.separated(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+                        itemCount: today.news.length,
+                        separatorBuilder: (_, _) => const Divider(
+                          height: 1,
+                          color: AppColors.borderSoft,
+                        ),
+                        itemBuilder: (ctx2, i) {
+                          final event = today.news[i];
+                          final appeared = _shownNews.contains(event.barIndex);
+                          final color = switch (event.analysis.tone) {
+                            NewsTone.bullish => AppColors.up,
+                            NewsTone.bearish => AppColors.down,
+                            NewsTone.neutral => AppColors.textSecondary,
+                          };
+                          return ListTile(
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                              vertical: 2,
+                            ),
+                            leading: SizedBox(
+                              width: 42,
+                              child: Text(
+                                fmtTime(event.time),
+                                style: const TextStyle(
+                                  fontSize: 10.5,
+                                  color: AppColors.textMuted,
+                                  fontFeatures: [FontFeature.tabularFigures()],
+                                ),
+                              ),
+                            ),
+                            title: Text(
+                              event.analysis.news.title.isEmpty
+                                  ? event.analysis.news.content
+                                  : event.analysis.news.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: appeared
+                                    ? AppColors.textPrimary
+                                    : AppColors.textMuted,
+                              ),
+                            ),
+                            subtitle: Text(
+                              '${event.analysis.toneLabel} · ${appeared ? '已出现' : '待出现'}',
+                              style: TextStyle(
+                                fontSize: 10,
+                                color: appeared ? color : AppColors.textMuted,
+                              ),
+                            ),
+                            trailing: appeared
+                                ? const Icon(
+                                    Icons.chevron_right_rounded,
+                                    size: 16,
+                                    color: AppColors.textMuted,
+                                  )
+                                : const Icon(
+                                    Icons.lock_clock_rounded,
+                                    size: 15,
+                                    color: AppColors.textMuted,
+                                  ),
+                            onTap: appeared
+                                ? () => Navigator.of(ctx).pop(event)
+                                : null,
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted || selected == null) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => NewsAnalysisScreen(analysis: selected.analysis),
+      ),
+    );
+  }
+
   // ---------- 图表 ----------
 
   List<TradeRecord> _displayTrades(ReplayEngine engine) {
     final s = engine.session;
     return engine.trades
-        .map((t) => TradeRecord(
-              barIndex: s.displayIndexOf(t.barIndex),
-              time: t.time,
-              action: t.action,
-              price: t.price,
-              qty: t.qty,
-            ))
+        .map(
+          (t) => TradeRecord(
+            barIndex: s.displayIndexOf(t.barIndex),
+            time: t.time,
+            action: t.action,
+            price: t.price,
+            qty: t.qty,
+          ),
+        )
         .toList();
   }
 
@@ -440,6 +856,7 @@ class _TrainerScreenState extends State<TrainerScreen> {
       minWindow: 12,
       maxWindow: 480,
       intraday: true,
+      prevClose: engine.prevClose,
       showZoomControls: true,
       onWindowChanged: (window) {
         if (window >= 240 && session.hasDailyContext && !_intradayDailyView) {
@@ -473,12 +890,19 @@ class _TrainerScreenState extends State<TrainerScreen> {
               color: AppColors.gold,
             ),
             const SizedBox(width: 4),
-            Text(_intradayDailyView ? '日线' : '5分钟',
-                style: const TextStyle(
-                    fontSize: 10.5, color: AppColors.textSecondary)),
+            Text(
+              _intradayDailyView ? '日线' : '5分钟',
+              style: const TextStyle(
+                fontSize: 10.5,
+                color: AppColors.textSecondary,
+              ),
+            ),
             const SizedBox(width: 3),
-            const Icon(Icons.unfold_more_rounded,
-                size: 12, color: AppColors.textMuted),
+            const Icon(
+              Icons.unfold_more_rounded,
+              size: 12,
+              color: AppColors.textMuted,
+            ),
           ],
         ),
       ),
@@ -487,11 +911,13 @@ class _TrainerScreenState extends State<TrainerScreen> {
 
   ({Indicators ind, int index}) _indicatorRef(ReplayEngine engine) {
     final useDay = engine.isIntraday && _intradayDailyView;
-    final ind = useDay ? engine.session.dayIndicators : engine.session.displayIndicators;
+    final ind = useDay
+        ? engine.session.dayIndicators
+        : engine.session.displayIndicators;
     final raw = engine.isIntraday
         ? (_intradayDailyView
-            ? engine.session.dailyIndexOf(engine.dayIndex)
-            : engine.session.displayIndexOf(engine.cursor))
+              ? engine.session.dailyIndexOf(engine.dayIndex)
+              : engine.session.displayIndexOf(engine.cursor))
         : engine.session.displayIndexOf(engine.cursor);
     return (ind: ind, index: raw.clamp(0, ind.ma5.length - 1));
   }
@@ -506,13 +932,17 @@ class _TrainerScreenState extends State<TrainerScreen> {
       child: Container(
         margin: EdgeInsets.only(right: small ? 4 : 6),
         padding: EdgeInsets.symmetric(
-            horizontal: small ? 6 : 9, vertical: small ? 2 : 4),
+          horizontal: small ? 6 : 9,
+          vertical: small ? 2 : 4,
+        ),
         decoration: BoxDecoration(
           color: selected
               ? AppColors.brand.withValues(alpha: .22)
               : AppColors.surfaceGlass,
           borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: selected ? AppColors.brand : AppColors.border),
+          border: Border.all(
+            color: selected ? AppColors.brand : AppColors.border,
+          ),
         ),
         child: Text(
           label,
@@ -548,9 +978,10 @@ class _TrainerScreenState extends State<TrainerScreen> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                  fontSize: 9,
-                  color: AppColors.textMuted,
-                  fontFeatures: [FontFeature.tabularFigures()]),
+                fontSize: 9,
+                color: AppColors.textMuted,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
             ),
           ),
         ],
@@ -563,21 +994,29 @@ class _TrainerScreenState extends State<TrainerScreen> {
     final i = ref.index;
     final ind = ref.ind;
     Widget item(String label, double? v, Color color) => Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(width: 6, height: 2, color: color),
-            const SizedBox(width: 3),
-            Text(label,
-                style: TextStyle(
-                    fontSize: 9, color: color, fontWeight: FontWeight.w500)),
-            const SizedBox(width: 2),
-            Text(v == null ? '--' : fmtPrice(v),
-                style: TextStyle(
-                    fontSize: 9,
-                    color: color.withValues(alpha: .85),
-                    fontFeatures: const [FontFeature.tabularFigures()])),
-          ],
-        );
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(width: 6, height: 2, color: color),
+        const SizedBox(width: 3),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 9,
+            color: color,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        const SizedBox(width: 2),
+        Text(
+          v == null ? '--' : fmtPrice(v),
+          style: TextStyle(
+            fontSize: 9,
+            color: color.withValues(alpha: .85),
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ],
+    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 1, 8, 3),
       child: Row(
@@ -607,7 +1046,7 @@ class _TrainerScreenState extends State<TrainerScreen> {
                 _compactFooter(engine)
               else ...[
                 _chartLegend(engine),
-                _indicatorBar(engine),
+                if (!engine.isIntraday) _indicatorBar(engine),
               ],
             ],
           ),
@@ -624,29 +1063,33 @@ class _TrainerScreenState extends State<TrainerScreen> {
                     ? const SizedBox(key: ValueKey('empty'))
                     : Container(
                         key: ValueKey('$_flashText${engine.cursor}'),
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
                         decoration: BoxDecoration(
                           color: AppColors.surfaceGlass,
                           borderRadius: BorderRadius.circular(999),
-                          border: Border.all(color: _flashColor.withValues(alpha: .45)),
+                          border: Border.all(
+                            color: _flashColor.withValues(alpha: .45),
+                          ),
                         ),
-                        child: Text(_flashText!,
-                            style: TextStyle(
-                                fontSize: 11.5,
-                                color: _flashColor,
-                                fontWeight: FontWeight.w600,
-                                fontFeatures: const [FontFeature.tabularFigures()])),
+                        child: Text(
+                          _flashText!,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: _flashColor,
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
                       ),
               ),
             ),
           ),
         ),
         if (engine.isIntraday && engine.session.hasDailyContext)
-          Positioned(
-            top: 8,
-            left: 10,
-            child: _timeframeChip(),
-          ),
+          Positioned(top: 8, left: 10, child: _timeframeChip()),
       ],
     );
   }
@@ -660,27 +1103,34 @@ class _TrainerScreenState extends State<TrainerScreen> {
       vol += engine.candles[i].volume;
     }
     final avg = vol == 0 ? engine.current.close : pv / vol;
-    final chg =
-        engine.prevClose == 0 ? 0.0 : (engine.current.close - engine.prevClose) / engine.prevClose;
+    final chg = engine.prevClose == 0
+        ? 0.0
+        : (engine.current.close - engine.prevClose) / engine.prevClose;
     final color = AppColors.byChange(chg);
     Widget item(String label, String value, Color c) => Expanded(
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(label, style: const TextStyle(fontSize: 10, color: AppColors.textMuted)),
-              const SizedBox(width: 4),
-              Flexible(
-                child: Text(value,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                        fontSize: 10,
-                        color: c,
-                        fontFeatures: const [FontFeature.tabularFigures()])),
-              ),
-            ],
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(fontSize: 10, color: AppColors.textMuted),
           ),
-        );
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 10,
+                color: c,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
     return Padding(
       padding: const EdgeInsets.only(bottom: 5),
       child: Row(
@@ -699,26 +1149,33 @@ class _TrainerScreenState extends State<TrainerScreen> {
     final ind = ref.ind;
     final i = ref.index;
 
-    Widget item(String label, double? v, Color color, {bool strong = false}) => Row(
+    Widget item(String label, double? v, Color color, {bool strong = false}) =>
+        Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(width: 8, height: strong ? 3 : 2, color: color),
             const SizedBox(width: 4),
-            Text(label,
-                style: TextStyle(
-                    fontSize: 9.5,
-                    color: color,
-                    fontWeight: strong ? FontWeight.w700 : FontWeight.w500)),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 9.5,
+                color: color,
+                fontWeight: strong ? FontWeight.w700 : FontWeight.w500,
+              ),
+            ),
             const SizedBox(width: 3),
             Flexible(
-              child: Text(v == null ? '--' : fmtPrice(v),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                      fontSize: 9.5,
-                      color: color.withValues(alpha: strong ? 1 : .8),
-                      fontWeight: strong ? FontWeight.w600 : FontWeight.w400,
-                      fontFeatures: const [FontFeature.tabularFigures()])),
+              child: Text(
+                v == null ? '--' : fmtPrice(v),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 9.5,
+                  color: color.withValues(alpha: strong ? 1 : .8),
+                  fontWeight: strong ? FontWeight.w600 : FontWeight.w400,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
             ),
           ],
         );
@@ -736,7 +1193,8 @@ class _TrainerScreenState extends State<TrainerScreen> {
               Expanded(child: item('MA10', ind.ma10[i], AppColors.ma10)),
               const SizedBox(width: 6),
               Expanded(
-                  child: item('MA20', ind.ma20[i], AppColors.ma20, strong: true)),
+                child: item('MA20', ind.ma20[i], AppColors.ma20, strong: true),
+              ),
               const SizedBox(width: 6),
               Expanded(child: item('MA60', ind.ma60[i], AppColors.ma60)),
             ],
@@ -748,46 +1206,58 @@ class _TrainerScreenState extends State<TrainerScreen> {
 
   // ---------- 底部控制台 ----------
 
-  Widget _deck(ReplayEngine engine, {bool wide = false}) {
+  Widget _deck(ReplayEngine engine, {bool desktop = false}) {
     return Container(
       decoration: BoxDecoration(
         gradient: AppColors.deckGradient,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        border: Border(top: BorderSide(color: Colors.white.withValues(alpha: .08))),
+        borderRadius: desktop
+            ? BorderRadius.circular(22)
+            : const BorderRadius.vertical(top: Radius.circular(24)),
+        border: desktop
+            ? Border.all(color: Colors.white.withValues(alpha: .08))
+            : Border(
+                top: BorderSide(color: Colors.white.withValues(alpha: .08)),
+              ),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: .5),
             blurRadius: 28,
-            offset: const Offset(0, -10),
+            offset: desktop ? const Offset(0, 8) : const Offset(0, -10),
           ),
         ],
       ),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1080),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _progressRow(engine),
-                const SizedBox(height: 8),
-                _ratioRow(engine),
-                const SizedBox(height: 7),
-                _positionLine(engine),
-                const SizedBox(height: 8),
-                _actionRow(engine),
-                if (wide)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 7),
-                    child: Text(
-                      '快捷键：空格 播放/暂停 · → 下一根 · B 买入 · S 卖出 · Esc 退出沉浸',
-                      style: TextStyle(fontSize: 9.5, color: AppColors.textMuted),
-                    ),
-                  ),
-              ],
-            ),
-          ),
+      child: Padding(
+        padding: desktop
+            ? const EdgeInsets.all(18)
+            : const EdgeInsets.fromLTRB(14, 8, 14, 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (desktop) ...[
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: Text('交易控制台', style: AppText.title),
+              ),
+              const SizedBox(height: 5),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  '${engine.session.strategy.name} · ${engine.isIntraday ? '分时训练' : '日线训练'}',
+                  style: AppText.tiny,
+                ),
+              ),
+              const SizedBox(height: 18),
+            ],
+            _progressRow(engine),
+            const SizedBox(height: 7),
+            _qtyRow(engine),
+            const SizedBox(height: 5),
+            _ratioRow(engine),
+            const SizedBox(height: 6),
+            _positionLine(engine),
+            const SizedBox(height: 8),
+            _actionRow(engine),
+          ],
         ),
       ),
     );
@@ -804,14 +1274,15 @@ class _TrainerScreenState extends State<TrainerScreen> {
           child: Text(
             hasPos
                 ? '持仓 ${engine.position.abs().round()} 股${engine.position < 0 ? '（空）' : ''} · 成本 ${fmtPrice(engine.avgPrice)} · 可卖 ${engine.availablePosition.round()} 股'
-                    '${engine.position > 0 && engine.availablePosition + .001 < engine.position ? ' · T+1 明日可卖' : ''}'
+                      '${engine.position > 0 && engine.availablePosition + .001 < engine.position ? ' · T+1 明日可卖' : ''}'
                 : '持仓 0 股 · 可用 ${fmtCompact(engine.cash)}',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
-                fontSize: 10,
-                color: AppColors.textMuted,
-                fontFeatures: [FontFeature.tabularFigures()]),
+              fontSize: 10,
+              color: AppColors.textMuted,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
           ),
         ),
         if (hasPos) ...[
@@ -819,10 +1290,11 @@ class _TrainerScreenState extends State<TrainerScreen> {
           Text(
             '${pnl >= 0 ? '+' : ''}${fmtMoney(pnl)} ${fmtPct(pnlPct, digits: 1)}',
             style: TextStyle(
-                fontSize: 10,
-                color: pnlColor,
-                fontWeight: FontWeight.w600,
-                fontFeatures: const [FontFeature.tabularFigures()]),
+              fontSize: 10,
+              color: pnlColor,
+              fontWeight: FontWeight.w600,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
           ),
         ],
       ],
@@ -851,8 +1323,11 @@ class _TrainerScreenState extends State<TrainerScreen> {
                 ),
               ],
             ),
-            child: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                color: Colors.white, size: 22),
+            child: Icon(
+              playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+              color: Colors.white,
+              size: 22,
+            ),
           ),
         ),
         const SizedBox(width: 10),
@@ -878,11 +1353,14 @@ class _TrainerScreenState extends State<TrainerScreen> {
                 engine.barsLeft == 0
                     ? '已回放到最新'
                     : engine.isIntraday
-                        ? '已回放 ${engine.barsPlayed} / $total 根 · 第 ${engine.dayNumber} 天'
-                        : '已回放 ${engine.barsPlayed} / $total 根',
+                    ? '已回放 ${engine.barsPlayed} / $total 根 · 第 ${engine.dayNumber} 天'
+                    : '已回放 ${engine.barsPlayed} / $total 根',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 9.5, color: AppColors.textMuted),
+                style: const TextStyle(
+                  fontSize: 9.5,
+                  color: AppColors.textMuted,
+                ),
               ),
             ],
           ),
@@ -898,8 +1376,10 @@ class _TrainerScreenState extends State<TrainerScreen> {
               borderRadius: BorderRadius.circular(9),
               border: Border.all(color: AppColors.borderSoft),
             ),
-            child: const Text('5 秒',
-                style: TextStyle(fontSize: 10, color: AppColors.textSecondary)),
+            child: const Text(
+              '5 秒',
+              style: TextStyle(fontSize: 10, color: AppColors.textSecondary),
+            ),
           )
         else
           PopupMenuButton<double>(
@@ -907,9 +1387,18 @@ class _TrainerScreenState extends State<TrainerScreen> {
             onSelected: engine.setSpeed,
             color: AppColors.surfaceHigh,
             itemBuilder: (_) => const [
-              PopupMenuItem(value: 1, child: Text('1x 慢速', style: TextStyle(fontSize: 12.5))),
-              PopupMenuItem(value: 2, child: Text('2x 标准', style: TextStyle(fontSize: 12.5))),
-              PopupMenuItem(value: 4, child: Text('4x 快速', style: TextStyle(fontSize: 12.5))),
+              PopupMenuItem(
+                value: 1,
+                child: Text('1x 慢速', style: TextStyle(fontSize: 12.5)),
+              ),
+              PopupMenuItem(
+                value: 2,
+                child: Text('2x 标准', style: TextStyle(fontSize: 12.5)),
+              ),
+              PopupMenuItem(
+                value: 4,
+                child: Text('4x 快速', style: TextStyle(fontSize: 12.5)),
+              ),
             ],
             child: Container(
               width: 40,
@@ -920,8 +1409,13 @@ class _TrainerScreenState extends State<TrainerScreen> {
                 borderRadius: BorderRadius.circular(9),
                 border: Border.all(color: AppColors.borderSoft),
               ),
-              child: Text('${engine.speed.toStringAsFixed(0)}x',
-                  style: const TextStyle(fontSize: 10.5, color: AppColors.textSecondary)),
+              child: Text(
+                '${engine.speed.toStringAsFixed(0)}x',
+                style: const TextStyle(
+                  fontSize: 10.5,
+                  color: AppColors.textSecondary,
+                ),
+              ),
             ),
           ),
         const SizedBox(width: 6),
@@ -946,17 +1440,26 @@ class _TrainerScreenState extends State<TrainerScreen> {
               decoration: BoxDecoration(
                 color: AppColors.brand.withValues(alpha: .14),
                 borderRadius: BorderRadius.circular(9),
-                border: Border.all(color: AppColors.brand.withValues(alpha: .35)),
+                border: Border.all(
+                  color: AppColors.brand.withValues(alpha: .35),
+                ),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(playing ? Icons.pause_rounded : Icons.skip_next_rounded,
-                      size: 14, color: AppColors.brandBright),
+                  Icon(
+                    playing ? Icons.pause_rounded : Icons.skip_next_rounded,
+                    size: 14,
+                    color: AppColors.brandBright,
+                  ),
                   const SizedBox(width: 2),
-                  Text(playing ? '暂停' : '下一根',
-                      style: const TextStyle(
-                          fontSize: 10, color: AppColors.brandBright)),
+                  Text(
+                    playing ? '暂停' : '下一根',
+                    style: const TextStyle(
+                      fontSize: 10,
+                      color: AppColors.brandBright,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -966,21 +1469,155 @@ class _TrainerScreenState extends State<TrainerScreen> {
     );
   }
 
-  Widget _ratioRow(ReplayEngine engine) {
-    const options = [(.25, '1/4'), (.33, '1/3'), (.5, '1/2')];
-    const accent = AppColors.gold;
-    final qty = engine.maxBuyQty(ratio: _ratio);
+  /// 交易数量：可直接输入，也可用 100 股步进；留空按仓位比例自动计算。
+  Widget _qtyRow(ReplayEngine engine) {
+    final buyQty = _effectiveQty(engine, TradeAction.buy);
+    final sellQty = _effectiveQty(engine, TradeAction.sell);
     return Row(
       children: [
-        const Text('仓位', style: TextStyle(fontSize: 10, color: AppColors.textMuted)),
+        const Text(
+          '数量',
+          style: TextStyle(fontSize: 10, color: AppColors.textMuted),
+        ),
+        const SizedBox(width: 6),
+        _qtyStepButton(Icons.remove_rounded, () => _stepQty(engine, -100)),
+        const SizedBox(width: 4),
+        SizedBox(
+          width: 74,
+          height: 28,
+          child: TextField(
+            controller: _qtyInput,
+            keyboardType: TextInputType.number,
+            inputFormatters: [
+              FilteringTextInputFormatter.digitsOnly,
+              LengthLimitingTextInputFormatter(7),
+            ],
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 11.5,
+              color: AppColors.textPrimary,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+            decoration: InputDecoration(
+              isDense: true,
+              hintText: '自动',
+              hintStyle: const TextStyle(
+                fontSize: 10.5,
+                color: AppColors.textMuted,
+              ),
+              filled: true,
+              fillColor: AppColors.surface.withValues(alpha: .7),
+              contentPadding: const EdgeInsets.symmetric(vertical: 7),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(9),
+                borderSide: const BorderSide(color: AppColors.borderSoft),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(9),
+                borderSide: const BorderSide(color: AppColors.borderSoft),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(9),
+                borderSide: BorderSide(
+                  color: AppColors.brand.withValues(alpha: .55),
+                ),
+              ),
+            ),
+            onChanged: _onQtyChanged,
+          ),
+        ),
+        const SizedBox(width: 4),
+        _qtyStepButton(Icons.add_rounded, () => _stepQty(engine, 100)),
+        const SizedBox(width: 4),
+        const Text(
+          '股',
+          style: TextStyle(fontSize: 10, color: AppColors.textMuted),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            '可买 $buyQty · 可卖 $sellQty',
+            textAlign: TextAlign.right,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 9.5,
+              color: AppColors.textSecondary,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _qtyStepButton(IconData icon, VoidCallback onTap) {
+    return Pressable(
+      onTap: onTap,
+      child: Container(
+        width: 28,
+        height: 28,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: AppColors.surface.withValues(alpha: .7),
+          borderRadius: BorderRadius.circular(9),
+          border: Border.all(color: AppColors.borderSoft),
+        ),
+        child: Icon(icon, size: 15, color: AppColors.textSecondary),
+      ),
+    );
+  }
+
+  void _onQtyChanged(String value) {
+    final parsed = int.tryParse(value);
+    setState(() => _qtyOverride = value.trim().isEmpty ? null : parsed);
+  }
+
+  void _stepQty(ReplayEngine engine, int delta) {
+    final base = _qtyOverride ?? _effectiveQty(engine, TradeAction.buy);
+    final next = math.max(0, base + delta);
+    setState(() => _qtyOverride = next == 0 ? null : next);
+    _qtyInput.text = next == 0 ? '' : '$next';
+    _qtyInput.selection = TextSelection.collapsed(
+      offset: _qtyInput.text.length,
+    );
+  }
+
+  int _effectiveQty(ReplayEngine engine, TradeAction action) {
+    final manual = _qtyOverride;
+    if (manual == null) return engine.suggestedQty(action, _ratio);
+    final requested = (manual ~/ 100) * 100;
+    if (action == TradeAction.buy) {
+      return math.min(requested, engine.maxBuyQty(ratio: 1));
+    }
+    if (engine.position > .001) {
+      final available = (engine.availablePosition ~/ 100) * 100;
+      return math.min(requested, available);
+    }
+    return math.min(requested, engine.suggestedQty(action, 1));
+  }
+
+  Widget _ratioRow(ReplayEngine engine) {
+    const options = [(.25, '1/4'), (.33, '1/3'), (.5, '1/2'), (1.0, '全部')];
+    const accent = AppColors.gold;
+    return Row(
+      children: [
+        const Text(
+          '仓位',
+          style: TextStyle(fontSize: 10, color: AppColors.textMuted),
+        ),
         const SizedBox(width: 6),
         ...options.map((o) {
-          final selected = (_ratio - o.$1).abs() < .02;
+          final selected = _qtyOverride == null && (_ratio - o.$1).abs() < .02;
           return Expanded(
             child: Padding(
-              padding: const EdgeInsets.only(right: 6),
+              padding: const EdgeInsets.only(right: 5),
               child: Pressable(
-                onTap: () => setState(() => _ratio = o.$1),
+                onTap: () => setState(() {
+                  _ratio = o.$1;
+                  _qtyOverride = null;
+                  _qtyInput.clear();
+                }),
                 child: Container(
                   height: 26,
                   alignment: Alignment.center,
@@ -990,32 +1627,32 @@ class _TrainerScreenState extends State<TrainerScreen> {
                         : AppColors.surface.withValues(alpha: .65),
                     borderRadius: BorderRadius.circular(9),
                     border: Border.all(
-                        color: selected
-                            ? accent.withValues(alpha: .5)
-                            : AppColors.borderSoft),
+                      color: selected
+                          ? accent.withValues(alpha: .5)
+                          : AppColors.borderSoft,
+                    ),
                   ),
-                  child: Text(o.$2,
-                      style: TextStyle(
-                          fontSize: 10,
-                          color: selected ? accent : AppColors.textSecondary,
-                          fontWeight: selected ? FontWeight.w600 : FontWeight.w400)),
+                  child: Text(
+                    o.$2,
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: selected ? accent : AppColors.textSecondary,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                    ),
+                  ),
                 ),
               ),
             ),
           );
         }),
-        const SizedBox(width: 2),
-        Expanded(
-          flex: 2,
+        const SizedBox(width: 4),
+        SizedBox(
+          width: 52,
           child: Text(
-            '数量 $qty 股',
+            _qtyOverride == null ? '按比例' : '手动',
             textAlign: TextAlign.right,
             maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-                fontSize: 9.5,
-                color: AppColors.textSecondary,
-                fontFeatures: [FontFeature.tabularFigures()]),
+            style: const TextStyle(fontSize: 9.5, color: AppColors.textMuted),
           ),
         ),
       ],
@@ -1024,8 +1661,8 @@ class _TrainerScreenState extends State<TrainerScreen> {
 
   Widget _actionRow(ReplayEngine engine) {
     final canTrade = engine.allowTrading;
-    final buyQty = engine.suggestedQty(TradeAction.buy, _ratio);
-    final sellQty = engine.suggestedQty(TradeAction.sell, _ratio);
+    final buyQty = _effectiveQty(engine, TradeAction.buy);
+    final sellQty = _effectiveQty(engine, TradeAction.sell);
     final openingShort =
         engine.position.abs() < 1 && engine.session.strategy.allowShort;
     return Row(
@@ -1092,7 +1729,8 @@ class _TrainerScreenState extends State<TrainerScreen> {
               ? Border.all(
                   color: enabled
                       ? color.withValues(alpha: .45)
-                      : AppColors.borderSoft)
+                      : AppColors.borderSoft,
+                )
               : null,
           boxShadow: enabled && gradient != null
               ? [
@@ -1109,11 +1747,12 @@ class _TrainerScreenState extends State<TrainerScreen> {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-              fontSize: 13.5,
-              fontWeight: FontWeight.w700,
-              color: enabled
-                  ? (plain ? color : Colors.white)
-                  : AppColors.textMuted),
+            fontSize: 13.5,
+            fontWeight: FontWeight.w700,
+            color: enabled
+                ? (plain ? color : Colors.white)
+                : AppColors.textMuted,
+          ),
         ),
       ),
     );
@@ -1124,7 +1763,7 @@ class _TrainerScreenState extends State<TrainerScreen> {
   void _trade(ReplayEngine engine, TradeAction action) {
     engine.stop();
     final isBuy = action == TradeAction.buy;
-    final qty = engine.suggestedQty(action, _ratio);
+    final qty = _effectiveQty(engine, action);
     if (qty < 100) {
       final msg = isBuy
           ? '可用资金不足'
@@ -1163,24 +1802,28 @@ class _TrainerScreenState extends State<TrainerScreen> {
   void _executeTrade(ReplayEngine engine, TradeAction action, int qty) {
     final isBuy = action == TradeAction.buy;
     final openingShort =
-        !isBuy && engine.position.abs() < 1 && engine.session.strategy.allowShort;
+        !isBuy &&
+        engine.position.abs() < 1 &&
+        engine.session.strategy.allowShort;
     final price = engine.current.close;
     final ok = isBuy ? engine.buy(qty) : engine.sell(qty);
     if (ok) {
       HapticFeedback.mediumImpact();
-      UserStore.addTrade(TradeJournalEntry(
-        userId: UserStore.userId,
-        sessionId: _sessionId,
-        symbol: engine.session.instrument.code,
-        name: engine.session.instrument.name,
-        mode: engine.isIntraday ? 'intraday' : 'daily',
-        side: isBuy ? 'buy' : 'sell',
-        qty: qty,
-        price: price,
-        fee: engine.lastFee,
-        barTime: engine.current.time,
-        placedAt: DateTime.now(),
-      ));
+      UserStore.addTrade(
+        TradeJournalEntry(
+          userId: UserStore.userId,
+          sessionId: _sessionId,
+          symbol: engine.session.instrument.code,
+          name: engine.session.instrument.name,
+          mode: engine.isIntraday ? 'intraday' : 'daily',
+          side: isBuy ? 'buy' : 'sell',
+          qty: qty,
+          price: price,
+          fee: engine.lastFee,
+          barTime: engine.current.time,
+          placedAt: DateTime.now(),
+        ),
+      );
     }
     _flash(
       ok
@@ -1216,7 +1859,11 @@ class _TrainerScreenState extends State<TrainerScreen> {
         title: const Text('退出本次训练？', style: TextStyle(fontSize: 17)),
         content: const Text(
           '当前进度不会保存到复盘记录，退出后可从大厅重新开始。',
-          style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary, height: 1.7),
+          style: TextStyle(
+            fontSize: 12.5,
+            color: AppColors.textSecondary,
+            height: 1.7,
+          ),
         ),
         actions: [
           TextButton(
@@ -1225,7 +1872,10 @@ class _TrainerScreenState extends State<TrainerScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('退出', style: TextStyle(fontSize: 13, color: AppColors.up)),
+            child: const Text(
+              '退出',
+              style: TextStyle(fontSize: 13, color: AppColors.up),
+            ),
           ),
         ],
       ),
@@ -1245,162 +1895,189 @@ class _TrainerScreenState extends State<TrainerScreen> {
       context: context,
       isScrollControlled: true,
       builder: (sheetContext) {
-        return StatefulBuilder(builder: (context, setSheet) {
-          Widget option({
-            required IconData icon,
-            required String label,
-            required bool selected,
-            required VoidCallback onTap,
-            bool enabled = true,
-            Color? accent,
-          }) {
-            final color = accent ?? AppColors.brand;
-            return Pressable(
-              onTap: enabled ? onTap : null,
-              child: Container(
-                height: 46,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(
-                  color: selected
-                      ? color.withValues(alpha: .14)
-                      : AppColors.surfaceHigh.withValues(alpha: .5),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                      color: selected ? color.withValues(alpha: .55) : AppColors.borderSoft),
-                ),
-                child: Row(
-                  children: [
-                    Icon(icon,
+        return StatefulBuilder(
+          builder: (context, setSheet) {
+            Widget option({
+              required IconData icon,
+              required String label,
+              required bool selected,
+              required VoidCallback onTap,
+              bool enabled = true,
+              Color? accent,
+            }) {
+              final color = accent ?? AppColors.brand;
+              return Pressable(
+                onTap: enabled ? onTap : null,
+                child: Container(
+                  height: 46,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? color.withValues(alpha: .14)
+                        : AppColors.surfaceHigh.withValues(alpha: .5),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: selected
+                          ? color.withValues(alpha: .55)
+                          : AppColors.borderSoft,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        icon,
                         size: 16,
                         color: enabled
                             ? (selected ? color : AppColors.textSecondary)
-                            : AppColors.textMuted),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(label,
+                            : AppColors.textMuted,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          label,
                           style: TextStyle(
-                              fontSize: 12.5,
-                              color: enabled
-                                  ? (selected ? color : AppColors.textSecondary)
-                                  : AppColors.textMuted)),
-                    ),
-                    if (selected) Icon(Icons.check_rounded, size: 15, color: color),
-                  ],
-                ),
-              ),
-            );
-          }
-
-          return Padding(
-            padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: .12),
-                        borderRadius: BorderRadius.circular(2)),
+                            fontSize: 12.5,
+                            color: enabled
+                                ? (selected ? color : AppColors.textSecondary)
+                                : AppColors.textMuted,
+                          ),
+                        ),
+                      ),
+                      if (selected)
+                        Icon(Icons.check_rounded, size: 15, color: color),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 18),
-                Row(
-                  children: [
-                    const Text('图表工具', style: AppText.h2),
-                    const Spacer(),
-                    TextButton(
-                      onPressed: () => Navigator.of(sheetContext).pop(),
-                      child: const Text('完成', style: TextStyle(fontSize: 13)),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                const Text('副图指标', style: AppText.label),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: option(
-                        icon: Icons.bar_chart_rounded,
-                        label: 'MACD',
-                        selected: _pane == IndicatorPane.macd,
-                        onTap: () {
-                          setState(() => _pane = IndicatorPane.macd);
-                          setSheet(() {});
-                        },
+              );
+            }
+
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: .12),
+                        borderRadius: BorderRadius.circular(2),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: option(
-                        icon: Icons.show_chart_rounded,
-                        label: 'KDJ',
-                        selected: _pane == IndicatorPane.kdj,
-                        onTap: () {
-                          setState(() => _pane = IndicatorPane.kdj);
-                          setSheet(() {});
-                        },
+                  ),
+                  const SizedBox(height: 18),
+                  Row(
+                    children: [
+                      const Text('图表工具', style: AppText.h2),
+                      const Spacer(),
+                      TextButton(
+                        onPressed: () => Navigator.of(sheetContext).pop(),
+                        child: const Text('完成', style: TextStyle(fontSize: 13)),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: option(
-                        icon: Icons.timeline_rounded,
-                        label: 'RSI',
-                        selected: _pane == IndicatorPane.rsi,
-                        onTap: () {
-                          setState(() => _pane = IndicatorPane.rsi);
-                          setSheet(() {});
-                        },
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  const Text('副图指标', style: AppText.label),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: option(
+                          icon: Icons.bar_chart_rounded,
+                          label: 'MACD',
+                          selected: _pane == IndicatorPane.macd,
+                          onTap: () {
+                            setState(() => _pane = IndicatorPane.macd);
+                            setSheet(() {});
+                          },
+                        ),
                       ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: option(
+                          icon: Icons.show_chart_rounded,
+                          label: 'KDJ',
+                          selected: _pane == IndicatorPane.kdj,
+                          onTap: () {
+                            setState(() => _pane = IndicatorPane.kdj);
+                            setSheet(() {});
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: option(
+                          icon: Icons.timeline_rounded,
+                          label: 'RSI',
+                          selected: _pane == IndicatorPane.rsi,
+                          onTap: () {
+                            setState(() => _pane = IndicatorPane.rsi);
+                            setSheet(() {});
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  const Text('画线工具', style: AppText.label),
+                  const SizedBox(height: 8),
+                  option(
+                    icon: Icons.timeline_rounded,
+                    label: '趋势线（点两次确定起止）',
+                    selected: _tool == ChartTool.trend,
+                    onTap: () {
+                      setState(
+                        () => _tool = _tool == ChartTool.trend
+                            ? ChartTool.none
+                            : ChartTool.trend,
+                      );
+                      setSheet(() {});
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  option(
+                    icon: Icons.format_line_spacing_rounded,
+                    label: '黄金分割（点两次确定区间）',
+                    selected: _tool == ChartTool.fib,
+                    onTap: () {
+                      setState(
+                        () => _tool = _tool == ChartTool.fib
+                            ? ChartTool.none
+                            : ChartTool.fib,
+                      );
+                      setSheet(() {});
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  option(
+                    icon: Icons.layers_clear_rounded,
+                    label: _shapes.isEmpty
+                        ? '暂无画线'
+                        : '清除全部画线（${_shapes.length}）',
+                    selected: false,
+                    enabled: _shapes.isNotEmpty,
+                    accent: AppColors.up,
+                    onTap: () {
+                      setState(_shapes.clear);
+                      setSheet(() {});
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  const Text(
+                    '提示：画线时在图上点两次确定起止点；长按图表可查看单根 K 线数据。',
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: AppColors.textMuted,
+                      height: 1.5,
                     ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                const Text('画线工具', style: AppText.label),
-                const SizedBox(height: 8),
-                option(
-                  icon: Icons.timeline_rounded,
-                  label: '趋势线（点两次确定起止）',
-                  selected: _tool == ChartTool.trend,
-                  onTap: () {
-                    setState(
-                        () => _tool = _tool == ChartTool.trend ? ChartTool.none : ChartTool.trend);
-                    setSheet(() {});
-                  },
-                ),
-                const SizedBox(height: 8),
-                option(
-                  icon: Icons.format_line_spacing_rounded,
-                  label: '黄金分割（点两次确定区间）',
-                  selected: _tool == ChartTool.fib,
-                  onTap: () {
-                    setState(() => _tool = _tool == ChartTool.fib ? ChartTool.none : ChartTool.fib);
-                    setSheet(() {});
-                  },
-                ),
-                const SizedBox(height: 8),
-                option(
-                  icon: Icons.layers_clear_rounded,
-                  label: _shapes.isEmpty ? '暂无画线' : '清除全部画线（${_shapes.length}）',
-                  selected: false,
-                  enabled: _shapes.isNotEmpty,
-                  accent: AppColors.up,
-                  onTap: () {
-                    setState(_shapes.clear);
-                    setSheet(() {});
-                  },
-                ),
-                const SizedBox(height: 10),
-                const Text('提示：画线时在图上点两次确定起止点；长按图表可查看单根 K 线数据。',
-                    style: TextStyle(fontSize: 10, color: AppColors.textMuted, height: 1.5)),
-              ],
-            ),
-          );
-        });
+                  ),
+                ],
+              ),
+            );
+          },
+        );
       },
     );
     setState(() {});
@@ -1426,13 +2103,19 @@ class _TrainerScreenState extends State<TrainerScreen> {
         context: context,
         builder: (ctx) => AlertDialog(
           backgroundColor: AppColors.surface,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
           title: const Text('结束本局训练？', style: TextStyle(fontSize: 17)),
           content: Text(
             engine.barsLeft > 0
                 ? '还剩 ${engine.barsLeft} 根 K 线未回放，结束后将生成本局复盘。'
                 : '已回放到最新，结束后生成本局复盘。',
-            style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary, height: 1.7),
+            style: const TextStyle(
+              fontSize: 12.5,
+              color: AppColors.textSecondary,
+              height: 1.7,
+            ),
           ),
           actions: [
             TextButton(
@@ -1441,8 +2124,10 @@ class _TrainerScreenState extends State<TrainerScreen> {
             ),
             TextButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('结束并复盘',
-                  style: TextStyle(fontSize: 13, color: AppColors.brand)),
+              child: const Text(
+                '结束并复盘',
+                style: TextStyle(fontSize: 13, color: AppColors.brand),
+              ),
             ),
           ],
         ),
@@ -1454,12 +2139,14 @@ class _TrainerScreenState extends State<TrainerScreen> {
     final result = engine.snapshot();
     await TrainingLog.add(result);
     if (!mounted) return;
-    Navigator.of(context).pushReplacement(MaterialPageRoute(
-      builder: (_) => ReviewScreen(
-        result: result,
-        code: engine.session.instrument.code,
-        strategyId: engine.session.strategy.id,
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => ReviewScreen(
+          result: result,
+          code: engine.session.instrument.code,
+          strategyId: engine.session.strategy.id,
+        ),
       ),
-    ));
+    );
   }
 }

@@ -71,8 +71,8 @@ void main() {
 
     await tester.tap(find.byIcon(Icons.insights_outlined));
     await tester.pumpAndSettle();
-    expect(find.text('本地沙盒'), findsOneWidget);
-    expect(find.text('涨幅榜'), findsOneWidget);
+    expect(find.text('全市场行情'), findsOneWidget);
+    expect(find.text('重新加载'), findsOneWidget);
 
     await tester.tap(find.byIcon(Icons.dashboard_customize_outlined));
     await tester.pumpAndSettle();

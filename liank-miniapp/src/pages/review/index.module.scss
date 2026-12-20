@@ -1,0 +1,176 @@
+@use '@/styles/variables.scss' as *;
+
+.page {
+  min-height: 100vh;
+  padding: $page-padding;
+  background: $color-bg-page;
+}
+
+.summaryCard {
+  background: linear-gradient(135deg, #1a2340 0%, #131722 100%);
+  border-radius: $radius-lg;
+  padding: 40rpx 32rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12rpx;
+  margin-bottom: 24rpx;
+}
+
+.summaryTitle {
+  color: $color-text-white;
+  font-size: $font-size-lg;
+  font-weight: $font-weight-semibold;
+}
+
+.summaryRange {
+  color: rgba(255, 255, 255, 0.6);
+  font-size: $font-size-xs;
+}
+
+.bigRetUp {
+  color: $color-up;
+  font-size: 64rpx;
+  font-weight: $font-weight-bold;
+  margin-top: 8rpx;
+}
+
+.bigRetDown {
+  color: $color-down;
+  font-size: 64rpx;
+  font-weight: $font-weight-bold;
+  margin-top: 8rpx;
+}
+
+.summaryAsset {
+  color: rgba(255, 255, 255, 0.8);
+  font-size: $font-size-sm;
+}
+
+.statRow {
+  display: flex;
+  gap: 16rpx;
+  margin-bottom: 16rpx;
+}
+
+.detailCard {
+  background: $color-bg-card;
+  border-radius: $radius-md;
+  padding: 24rpx;
+  box-shadow: $shadow-card;
+  margin-top: 8rpx;
+  margin-bottom: 24rpx;
+}
+
+.detailTitle {
+  font-size: $font-size-md;
+  font-weight: $font-weight-semibold;
+  color: $color-text-primary;
+  display: block;
+  margin-bottom: 16rpx;
+}
+
+.noTrade {
+  font-size: $font-size-sm;
+  color: $color-text-tertiary;
+}
+
+.tradeRow {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  padding: 16rpx 0;
+  border-bottom: 1rpx solid $color-divider;
+}
+
+.sideBuy {
+  width: 48rpx;
+  height: 48rpx;
+  border-radius: $radius-sm;
+  background: $color-up-bg;
+  color: $color-up;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: $font-size-sm;
+  font-weight: $font-weight-semibold;
+}
+
+.sideSell {
+  width: 48rpx;
+  height: 48rpx;
+  border-radius: $radius-sm;
+  background: $color-down-bg;
+  color: $color-down;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: $font-size-sm;
+  font-weight: $font-weight-semibold;
+}
+
+.tradeInfo {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+
+.tradeDate {
+  font-size: $font-size-sm;
+  color: $color-text-primary;
+}
+
+.tradeMeta {
+  font-size: $font-size-xs;
+  color: $color-text-tertiary;
+}
+
+.tradeRight {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4rpx;
+}
+
+.tradePrice {
+  font-size: $font-size-sm;
+  font-weight: $font-weight-semibold;
+  color: $color-text-primary;
+}
+
+.tradeAmount {
+  font-size: $font-size-xs;
+  color: $color-text-secondary;
+}
+
+.primaryBtn {
+  height: $button-height-lg;
+  border-radius: $radius-button;
+  background: $color-primary;
+  color: $color-text-white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: $font-size-lg;
+  font-weight: $font-weight-semibold;
+  &:active {
+    opacity: 0.9;
+    transform: scale(0.99);
+  }
+}
+
+.empty {
+  min-height: 80vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 32rpx;
+  padding: $page-padding;
+}
+
+.emptyText {
+  font-size: $font-size-sm;
+  color: $color-text-tertiary;
+}

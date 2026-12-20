@@ -46,6 +46,7 @@ class CandleChart extends StatefulWidget {
     this.maxWindow = 140,
     this.onWindowChanged,
     this.intraday = false,
+    this.prevClose = 0,
     this.showZoomControls = false,
   });
 
@@ -64,13 +65,17 @@ class CandleChart extends StatefulWidget {
   final int maxWindow;
   final ValueChanged<int>? onWindowChanged;
   final bool intraday;
+
+  /// 分时图的昨收基准，用于居中价格区间并显示涨跌幅。
+  final double prevClose;
   final bool showZoomControls;
 
   @override
   State<CandleChart> createState() => _CandleChartState();
 }
 
-class _CandleChartState extends State<CandleChart> with SingleTickerProviderStateMixin {
+class _CandleChartState extends State<CandleChart>
+    with SingleTickerProviderStateMixin {
   late int _window;
   int _scrollBack = 0;
   double _dragAcc = 0;
@@ -153,121 +158,150 @@ class _CandleChartState extends State<CandleChart> with SingleTickerProviderStat
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(builder: (context, constraints) {
-      final size = Size(constraints.maxWidth, widget.height ?? constraints.maxHeight);
-      final g = _Geom.build(
-        size: size,
-        candles: widget.candles,
-        indicators: widget.indicators,
-        endIndex: widget.endIndex,
-        scrollBack: _scrollBack,
-        window: _window,
-        showIndicator: widget.pane != IndicatorPane.none,
-      );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final size = Size(
+          constraints.maxWidth,
+          widget.height ?? constraints.maxHeight,
+        );
+        final g = _Geom.build(
+          size: size,
+          candles: widget.candles,
+          indicators: widget.indicators,
+          endIndex: widget.endIndex,
+          scrollBack: _scrollBack,
+          window: _window,
+          showIndicator: widget.pane != IndicatorPane.none,
+          intraday: widget.intraday,
+          prevClose: widget.prevClose,
+        );
 
-      return Stack(
-        children: [
-          Positioned.fill(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onScaleStart: (_) {
-                _dragAcc = 0;
-                _scaleBase = _window.toDouble();
-              },
-              onScaleUpdate: (d) {
-                if (widget.tool != ChartTool.none) return;
-                if (d.pointerCount >= 2) {
-                  // 以手势开始时的窗口为基准做阻尼缩放，避免累计 scale 叠加导致过度灵敏
-                  if ((d.scale - 1).abs() < .03) return;
-                  final damped = math.pow(d.scale, .45).toDouble();
-                  final base = _scaleBase > 0 ? _scaleBase : _window.toDouble();
-                  final next = base / damped;
-                  if ((next - _window).abs() >= 1.5) {
-                    _setWindow(next.round());
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onScaleStart: (_) {
+                  _dragAcc = 0;
+                  _scaleBase = _window.toDouble();
+                },
+                onScaleUpdate: (d) {
+                  if (widget.tool != ChartTool.none) return;
+                  if (d.pointerCount >= 2) {
+                    // 以手势开始时的窗口为基准做阻尼缩放，避免累计 scale 叠加导致过度灵敏
+                    if ((d.scale - 1).abs() < .03) return;
+                    final damped = math.pow(d.scale, .45).toDouble();
+                    final base = _scaleBase > 0
+                        ? _scaleBase
+                        : _window.toDouble();
+                    final next = base / damped;
+                    if ((next - _window).abs() >= 1.5) {
+                      _setWindow(next.round());
+                    }
+                    return;
                   }
-                  return;
-                }
-                final step = math.max(1.0, g.slot);
-                _dragAcc += d.focalPointDelta.dx;
-                final bars = (_dragAcc / step).truncate();
-                if (bars != 0) {
-                  _dragAcc -= bars * step;
-                  final maxBack = math.max(0, widget.endIndex - 8);
-                  setState(() =>
-                      _scrollBack = (_scrollBack + bars).clamp(0, maxBack).toInt());
-                }
-              },
-              onLongPressStart: (d) => _updateCrosshair(d.localPosition, g),
-              onLongPressMoveUpdate: (d) => _updateCrosshair(d.localPosition, g),
-              onLongPressEnd: (_) => setState(() {
-                _crossIndex = null;
-                _crossY = null;
-              }),
-              onTapUp: (d) {
-                if (widget.tool == ChartTool.none) return;
-                if (!g.priceRect.contains(d.localPosition)) return;
-                final step = g.slot;
-                final idx = (g.start + (d.localPosition.dx - g.priceRect.left) / step).round();
-                final price = g.priceAt(d.localPosition.dy);
-                final anchor = _pendingAnchor;
-                if (anchor == null) {
-                  setState(() => _pendingAnchor = Offset(idx.toDouble(), price));
-                } else {
-                  final startIdx = anchor.dx.round();
-                  final startPrice = anchor.dy;
-                  if (startIdx == idx) return;
-                  widget.onShapeDone?.call(ChartShape(
-                    startIndex: startIdx,
-                    startPrice: startPrice,
-                    endIndex: idx,
-                    endPrice: price,
-                    fib: widget.tool == ChartTool.fib,
-                  ));
-                  setState(() => _pendingAnchor = null);
-                }
-              },
-              child: AnimatedBuilder(
-                animation: _reveal,
-                builder: (context, _) => CustomPaint(
-                  size: size,
-                  painter: _CandlePainter(
-                    g: g,
-                    candles: widget.candles,
-                    indicators: widget.indicators,
-                    trades: widget.trades,
-                    shapes: widget.shapes,
-                    pane: widget.pane,
-                    avgPrice: widget.avgPrice,
-                    crossIndex: _crossIndex,
-                    crossY: _crossY,
-                    pendingAnchor: _pendingAnchor,
-                    reveal: _reveal.value,
-                    intraday: widget.intraday,
+                  final step = math.max(1.0, g.slot);
+                  _dragAcc += d.focalPointDelta.dx;
+                  final bars = (_dragAcc / step).truncate();
+                  if (bars != 0) {
+                    _dragAcc -= bars * step;
+                    final maxBack = math.max(0, widget.endIndex - 8);
+                    setState(
+                      () => _scrollBack = (_scrollBack + bars)
+                          .clamp(0, maxBack)
+                          .toInt(),
+                    );
+                  }
+                },
+                onLongPressStart: (d) => _updateCrosshair(d.localPosition, g),
+                onLongPressMoveUpdate: (d) =>
+                    _updateCrosshair(d.localPosition, g),
+                onLongPressEnd: (_) => setState(() {
+                  _crossIndex = null;
+                  _crossY = null;
+                }),
+                onTapUp: (d) {
+                  if (widget.tool == ChartTool.none) return;
+                  if (!g.priceRect.contains(d.localPosition)) return;
+                  final step = g.slot;
+                  final idx =
+                      (g.start + (d.localPosition.dx - g.priceRect.left) / step)
+                          .round();
+                  final price = g.priceAt(d.localPosition.dy);
+                  final anchor = _pendingAnchor;
+                  if (anchor == null) {
+                    setState(
+                      () => _pendingAnchor = Offset(idx.toDouble(), price),
+                    );
+                  } else {
+                    final startIdx = anchor.dx.round();
+                    final startPrice = anchor.dy;
+                    if (startIdx == idx) return;
+                    widget.onShapeDone?.call(
+                      ChartShape(
+                        startIndex: startIdx,
+                        startPrice: startPrice,
+                        endIndex: idx,
+                        endPrice: price,
+                        fib: widget.tool == ChartTool.fib,
+                      ),
+                    );
+                    setState(() => _pendingAnchor = null);
+                  }
+                },
+                child: AnimatedBuilder(
+                  animation: _reveal,
+                  builder: (context, _) => CustomPaint(
+                    size: size,
+                    painter: _CandlePainter(
+                      g: g,
+                      candles: widget.candles,
+                      indicators: widget.indicators,
+                      trades: widget.trades,
+                      shapes: widget.shapes,
+                      pane: widget.pane,
+                      avgPrice: widget.avgPrice,
+                      crossIndex: _crossIndex,
+                      crossY: _crossY,
+                      pendingAnchor: _pendingAnchor,
+                      reveal: _reveal.value,
+                      intraday: widget.intraday,
+                      prevClose: widget.prevClose,
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-          if (widget.showZoomControls)
-            Positioned(
-              right: 54,
-              top: 6,
-              child: Column(
-                children: [
-                  _zoomButton(Icons.add_rounded, '放大',
-                      () => _setWindow((_window / 1.35).round())),
-                  const SizedBox(height: 5),
-                  _zoomButton(Icons.remove_rounded, '缩小',
-                      () => _setWindow((_window * 1.35).round())),
-                  const SizedBox(height: 5),
-                  _zoomButton(Icons.fit_screen_rounded, '全览',
-                      () => _setWindow(widget.endIndex + 1)),
-                ],
+            if (widget.showZoomControls)
+              Positioned(
+                right: 54,
+                top: 6,
+                child: Column(
+                  children: [
+                    _zoomButton(
+                      Icons.add_rounded,
+                      '放大',
+                      () => _setWindow((_window / 1.35).round()),
+                    ),
+                    const SizedBox(height: 5),
+                    _zoomButton(
+                      Icons.remove_rounded,
+                      '缩小',
+                      () => _setWindow((_window * 1.35).round()),
+                    ),
+                    const SizedBox(height: 5),
+                    _zoomButton(
+                      Icons.fit_screen_rounded,
+                      '全览',
+                      () => _setWindow(widget.endIndex + 1),
+                    ),
+                  ],
+                ),
               ),
-            ),
-        ],
-      );
-    });
+          ],
+        );
+      },
+    );
   }
 
   Widget _zoomButton(IconData icon, String tooltip, VoidCallback onTap) {
@@ -316,7 +350,10 @@ class _Geom {
   double xOf(int index) => priceRect.left + (index - start + .5) * slot;
 
   double yOf(double price) =>
-      priceRect.bottom - (price - minPrice) / math.max(0.0001, maxPrice - minPrice) * priceRect.height;
+      priceRect.bottom -
+      (price - minPrice) /
+          math.max(0.0001, maxPrice - minPrice) *
+          priceRect.height;
 
   double priceAt(double y) {
     final ratio = (priceRect.bottom - y) / math.max(1, priceRect.height);
@@ -331,8 +368,10 @@ class _Geom {
     required int scrollBack,
     required int window,
     required bool showIndicator,
+    required bool intraday,
+    required double prevClose,
   }) {
-    const axisW = 50.0;
+    final axisW = intraday ? 62.0 : 50.0;
     final left = 4.0;
     final width = math.max(10.0, size.width - axisW - left);
     final h = size.height;
@@ -375,6 +414,31 @@ class _Geom {
     final usable = math.max(0.0, h - bottomBand);
     final priceTop = dense ? 6.0 : 10.0;
     final gap = dense ? 8.0 : 14.0;
+
+    if (intraday) {
+      // 分时图：没有量柱和指标副图，整块高度都给价格线，并以昨收居中。
+      if (prevClose > 0) {
+        final deviation =
+            math.max((maxP - prevClose).abs(), (prevClose - minP).abs()) *
+                1.08 +
+            .01;
+        minP = prevClose - deviation;
+        maxP = prevClose + deviation;
+      }
+      final priceH = math.max(10.0, h - bottomBand - priceTop);
+      final bottom = priceTop + priceH;
+      return _Geom(
+        priceRect: Rect.fromLTWH(left, priceTop, width, priceH),
+        volRect: Rect.fromLTWH(left, bottom, width, 0),
+        indRect: Rect.fromLTWH(left, bottom, width, 0),
+        start: start,
+        end: end,
+        minPrice: minP,
+        maxPrice: maxP,
+        maxVolume: 1,
+      );
+    }
+
     final priceH = showIndicator ? usable * .50 : usable * .74;
     final volTop = priceTop + priceH + gap;
     final volH = usable * .12;
@@ -408,6 +472,7 @@ class _CandlePainter extends CustomPainter {
     required this.pendingAnchor,
     required this.reveal,
     required this.intraday,
+    required this.prevClose,
   });
 
   final _Geom g;
@@ -422,6 +487,7 @@ class _CandlePainter extends CustomPainter {
   final Offset? pendingAnchor;
   final double reveal;
   final bool intraday;
+  final double prevClose;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -429,21 +495,36 @@ class _CandlePainter extends CustomPainter {
     _paintBackground(canvas, size);
     _paintGrid(canvas);
 
-    final contentBottom = g.indRect.height > 0 ? g.indRect.bottom : g.volRect.bottom;
+    final contentBottom = intraday
+        ? g.priceRect.bottom
+        : (g.indRect.height > 0 ? g.indRect.bottom : g.volRect.bottom);
     final slide = (1 - reveal) * g.slot;
     canvas.save();
-    canvas.clipRect(Rect.fromLTRB(g.priceRect.left, g.priceRect.top, g.priceRect.right, contentBottom));
+    canvas.clipRect(
+      Rect.fromLTRB(
+        g.priceRect.left,
+        g.priceRect.top,
+        g.priceRect.right,
+        contentBottom,
+      ),
+    );
     if (slide > .01) canvas.translate(slide, 0);
     _paintCurrentBand(canvas);
-    _paintVolume(canvas);
-    _paintCandles(canvas);
-    _paintMa(canvas);
+    if (intraday) {
+      _paintIntraday(canvas);
+    } else {
+      _paintVolume(canvas);
+      _paintCandles(canvas);
+      _paintMa(canvas);
+    }
     _paintShapes(canvas);
     _paintTrades(canvas);
     _paintAvgPrice(canvas);
-    if (pane == IndicatorPane.macd) _paintMacd(canvas);
-    if (pane == IndicatorPane.kdj) _paintKdj(canvas);
-    if (pane == IndicatorPane.rsi) _paintRsi(canvas);
+    if (!intraday) {
+      if (pane == IndicatorPane.macd) _paintMacd(canvas);
+      if (pane == IndicatorPane.kdj) _paintKdj(canvas);
+      if (pane == IndicatorPane.rsi) _paintRsi(canvas);
+    }
     canvas.restore();
 
     _paintLastPrice(canvas);
@@ -454,20 +535,27 @@ class _CandlePainter extends CustomPainter {
 
   void _paintCurrentBand(Canvas canvas) {
     final x = g.xOf(g.end);
+    final bottom = intraday ? g.priceRect.bottom : g.volRect.bottom;
     canvas.drawRect(
-      Rect.fromLTRB(x - g.slot / 2, g.priceRect.top, x + g.slot / 2, g.volRect.bottom),
+      Rect.fromLTRB(x - g.slot / 2, g.priceRect.top, x + g.slot / 2, bottom),
       Paint()..color = AppColors.brand.withValues(alpha: .055),
     );
     if (reveal < .999) {
       canvas.drawRect(
-        Rect.fromLTRB(x - g.slot / 2, g.priceRect.top, x + g.slot / 2, g.volRect.bottom),
+        Rect.fromLTRB(x - g.slot / 2, g.priceRect.top, x + g.slot / 2, bottom),
         Paint()..color = AppColors.brand.withValues(alpha: (1 - reveal) * .22),
       );
     }
   }
 
   void _paintBackground(Canvas canvas, Size size) {
-    final rect = Rect.fromLTRB(0, 0, size.width, g.volRect.bottom + 26);
+    final bottom = intraday ? g.priceRect.bottom : g.volRect.bottom;
+    final rect = Rect.fromLTRB(
+      0,
+      0,
+      size.width,
+      math.min(size.height, bottom + 26),
+    );
     canvas.drawRect(
       rect,
       Paint()
@@ -480,6 +568,10 @@ class _CandlePainter extends CustomPainter {
   }
 
   void _paintDates(Canvas canvas, Size size) {
+    if (intraday) {
+      _paintIntradayDates(canvas, size);
+      return;
+    }
     final y = size.height - 13;
     final showTime = intraday && (g.end - g.start) <= 360;
     for (final idx in [g.start, (g.start + g.end) ~/ 2, g.end]) {
@@ -507,15 +599,73 @@ class _CandlePainter extends CustomPainter {
     final rows = g.priceRect.height < 140 ? 2 : 4;
     for (int i = 0; i <= rows; i++) {
       final y = g.priceRect.top + g.priceRect.height / rows * i;
-      _dashLine(canvas, Offset(g.priceRect.left, y), Offset(g.priceRect.right, y), paint, 3, 4);
+      _dashLine(
+        canvas,
+        Offset(g.priceRect.left, y),
+        Offset(g.priceRect.right, y),
+        paint,
+        3,
+        4,
+      );
       final price = g.maxPrice - (g.maxPrice - g.minPrice) / rows * i;
-      _text(canvas, fmtPrice(price), Offset(g.priceRect.right + 6, y - 7),
-          size: 10, color: AppColors.textMuted);
+      final label = intraday && prevClose > 0
+          ? '${fmtPrice(price)} ${fmtPct((price - prevClose) / prevClose, digits: 1)}'
+          : fmtPrice(price);
+      _text(
+        canvas,
+        label,
+        Offset(g.priceRect.right + 6, y - 6),
+        size: intraday ? 8.5 : 10,
+        color: AppColors.textMuted,
+      );
     }
     // 当前回放位置高亮由 _paintCurrentBand 绘制
+    final bottom = intraday ? g.priceRect.bottom : g.volRect.bottom;
     for (int i = 0; i <= 2; i++) {
       final gx = g.priceRect.left + g.priceRect.width / 6 * (i * 2 + 1);
-      _dashLine(canvas, Offset(gx, g.priceRect.top), Offset(gx, g.volRect.bottom), paint, 2, 6);
+      _dashLine(
+        canvas,
+        Offset(gx, g.priceRect.top),
+        Offset(gx, bottom),
+        paint,
+        2,
+        6,
+      );
+    }
+  }
+
+  /// 分时图横轴固定展示交易时点，而不是首/中/尾三根K线时间。
+  void _paintIntradayDates(Canvas canvas, Size size) {
+    const targets = [
+      (570, '09:30'),
+      (630, '10:30'),
+      (690, '11:30'),
+      (840, '14:00'),
+      (900, '15:00'),
+    ];
+    final y = size.height - 13;
+    for (final (minute, label) in targets) {
+      var best = g.start;
+      var bestGap = 1 << 30;
+      for (int i = g.start; i <= g.end; i++) {
+        final candle = candles[i];
+        final current = candle.time.hour * 60 + candle.time.minute;
+        final gap = (current - minute).abs();
+        if (gap < bestGap) {
+          bestGap = gap;
+          best = i;
+        }
+      }
+      final painter = TextPainter(
+        text: TextSpan(
+          text: label,
+          style: const TextStyle(fontSize: 9, color: AppColors.textMuted),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      var x = g.xOf(best) - painter.width / 2;
+      x = x.clamp(g.priceRect.left, g.priceRect.right - painter.width);
+      painter.paint(canvas, Offset(x, y));
     }
   }
 
@@ -555,9 +705,112 @@ class _CandlePainter extends CustomPainter {
       final rect = Rect.fromLTWH(g.xOf(i) - w / 2, g.volRect.bottom - h, w, h);
       canvas.drawRect(
         rect,
-        Paint()..color = (c.isUp ? AppColors.up : AppColors.down).withValues(alpha: .42),
+        Paint()
+          ..color = (c.isUp ? AppColors.up : AppColors.down).withValues(
+            alpha: .42,
+          ),
       );
     }
+  }
+
+  /// 标准分时形态：价格线 + 日内均价线 + 昨收基准，不绘制量柱和均线。
+  void _paintIntraday(Canvas canvas) {
+    final line = Path();
+    var started = false;
+    for (int i = g.start; i <= g.end; i++) {
+      final point = Offset(g.xOf(i), g.yOf(candles[i].close));
+      if (!started) {
+        line.moveTo(point.dx, point.dy);
+        started = true;
+      } else {
+        line.lineTo(point.dx, point.dy);
+      }
+    }
+    if (!started) return;
+
+    final fill = Path.from(line);
+    fill.lineTo(g.xOf(g.end), g.priceRect.bottom);
+    fill.lineTo(g.xOf(g.start), g.priceRect.bottom);
+    fill.close();
+    final rect = Rect.fromLTRB(
+      g.priceRect.left,
+      g.priceRect.top,
+      g.priceRect.right,
+      g.priceRect.bottom,
+    );
+    canvas.drawPath(
+      fill,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            AppColors.brand.withValues(alpha: .20),
+            AppColors.brand.withValues(alpha: .015),
+          ],
+        ).createShader(rect),
+    );
+    canvas.drawPath(
+      line,
+      Paint()
+        ..color = const Color(0xFFE6F0FF)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.35
+        ..strokeJoin = StrokeJoin.round,
+    );
+    _paintIntradayAvg(canvas);
+    _paintPrevClose(canvas);
+  }
+
+  void _paintIntradayAvg(Canvas canvas) {
+    // 日内均价按当日累计成交额 / 成交量计算，最多回溯 48 根（A股一个交易日）。
+    final dayStart = math.max(0, g.end - 47);
+    final averages = <double>[];
+    var amount = 0.0;
+    var volume = 0.0;
+    for (int i = dayStart; i <= g.end; i++) {
+      final candle = candles[i];
+      final v = math.max(0.0, candle.volume);
+      amount += candle.close * v;
+      volume += v;
+      averages.add(volume > 0 ? amount / volume : candle.close);
+    }
+    final path = Path();
+    var started = false;
+    for (int i = math.max(g.start, dayStart); i <= g.end; i++) {
+      final average = averages[i - dayStart];
+      final point = Offset(g.xOf(i), g.yOf(average));
+      if (!started) {
+        path.moveTo(point.dx, point.dy);
+        started = true;
+      } else {
+        path.lineTo(point.dx, point.dy);
+      }
+    }
+    if (!started) return;
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = AppColors.gold.withValues(alpha: .9)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1,
+    );
+  }
+
+  void _paintPrevClose(Canvas canvas) {
+    if (prevClose <= 0) return;
+    if (prevClose < g.minPrice || prevClose > g.maxPrice) return;
+    final y = g.yOf(prevClose);
+    _dashLine(
+      canvas,
+      Offset(g.priceRect.left, y),
+      Offset(g.priceRect.right, y),
+      Paint()
+        ..color = AppColors.textMuted.withValues(alpha: .55)
+        ..strokeWidth = .8,
+      4,
+      4,
+    );
   }
 
   void _paintMa(Canvas canvas) {
@@ -608,11 +861,19 @@ class _CandlePainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = .8;
     canvas.drawPath(up, stroke);
-    canvas.drawPath(low, stroke..color = AppColors.bollLine.withValues(alpha: .24));
+    canvas.drawPath(
+      low,
+      stroke..color = AppColors.bollLine.withValues(alpha: .24),
+    );
   }
 
-  void _maPath(Canvas canvas, List<double?> values, Color color,
-      {double width = 1.1, double alpha = .9}) {
+  void _maPath(
+    Canvas canvas,
+    List<double?> values,
+    Color color, {
+    double width = 1.1,
+    double alpha = .9,
+  }) {
     final path = Path();
     bool started = false;
     for (int i = g.start; i <= g.end; i++) {
@@ -641,31 +902,62 @@ class _CandlePainter extends CustomPainter {
     if (avgPrice <= 0) return;
     if (avgPrice < g.minPrice || avgPrice > g.maxPrice) return;
     final y = g.yOf(avgPrice);
+    final color = intraday ? AppColors.brandBright : AppColors.gold;
     final paint = Paint()
-      ..color = AppColors.gold.withValues(alpha: .8)
+      ..color = color.withValues(alpha: .8)
       ..strokeWidth = .9;
-    _dashLine(canvas, Offset(g.priceRect.left, y), Offset(g.priceRect.right, y), paint, 4, 4);
-    _text(canvas, '成本 ${fmtPrice(avgPrice)}', Offset(g.priceRect.left + 3, y - 13),
-        size: 9.5, color: AppColors.gold);
+    _dashLine(
+      canvas,
+      Offset(g.priceRect.left, y),
+      Offset(g.priceRect.right, y),
+      paint,
+      4,
+      4,
+    );
+    _text(
+      canvas,
+      '成本 ${fmtPrice(avgPrice)}',
+      Offset(g.priceRect.left + 3, y - 13),
+      size: 9.5,
+      color: color,
+    );
   }
 
   void _paintLastPrice(Canvas canvas) {
     final c = candles[g.end];
-    final prev = g.end > 0 ? candles[g.end - 1].close : c.close;
-    final color = c.close >= prev ? AppColors.up : AppColors.down;
-    final y = g.yOf(c.close).clamp(g.priceRect.top, g.priceRect.bottom).toDouble();
+    final reference = intraday && prevClose > 0
+        ? prevClose
+        : (g.end > 0 ? candles[g.end - 1].close : c.close);
+    final color = c.close >= reference ? AppColors.up : AppColors.down;
+    final y = g
+        .yOf(c.close)
+        .clamp(g.priceRect.top, g.priceRect.bottom)
+        .toDouble();
     final paint = Paint()
       ..color = color.withValues(alpha: .55)
       ..strokeWidth = .8;
-    _dashLine(canvas, Offset(g.priceRect.left, y), Offset(g.priceRect.right, y), paint, 2, 3);
+    _dashLine(
+      canvas,
+      Offset(g.priceRect.left, y),
+      Offset(g.priceRect.right, y),
+      paint,
+      2,
+      3,
+    );
 
     final rect = RRect.fromRectAndRadius(
       Rect.fromLTWH(g.priceRect.right + 2, y - 8.5, 48, 17),
       const Radius.circular(3),
     );
     canvas.drawRRect(rect, Paint()..color = color);
-    _text(canvas, fmtPrice(c.close), Offset(g.priceRect.right + 6, y - 7.5),
-        size: 10, color: Colors.white, bold: true);
+    _text(
+      canvas,
+      fmtPrice(c.close),
+      Offset(g.priceRect.right + 6, y - 7.5),
+      size: 10,
+      color: Colors.white,
+      bold: true,
+    );
   }
 
   void _paintShapes(Canvas canvas) {
@@ -713,10 +1005,21 @@ class _CandlePainter extends CustomPainter {
     for (final lv in levels) {
       final price = low + (high - low) * lv;
       final y = g.yOf(price);
-      _dashLine(canvas, Offset(g.priceRect.left, y), Offset(g.priceRect.right, y), paint, 4, 4);
-      _text(canvas, '${(lv * 100).toStringAsFixed(1)}%  ${fmtPrice(price)}',
-          Offset(g.priceRect.left + 4, y - 12),
-          size: 9.5, color: AppColors.brand.withValues(alpha: .95));
+      _dashLine(
+        canvas,
+        Offset(g.priceRect.left, y),
+        Offset(g.priceRect.right, y),
+        paint,
+        4,
+        4,
+      );
+      _text(
+        canvas,
+        '${(lv * 100).toStringAsFixed(1)}%  ${fmtPrice(price)}',
+        Offset(g.priceRect.left + 4, y - 12),
+        size: 9.5,
+        color: AppColors.brand.withValues(alpha: .95),
+      );
     }
   }
 
@@ -740,8 +1043,14 @@ class _CandlePainter extends CustomPainter {
       }
       path.close();
       canvas.drawPath(path, Paint()..color = color);
-      _text(canvas, isBuy ? 'B' : 'S', Offset(x - 2.8, isBuy ? y + 5 : y - 15),
-          size: 9, color: color, bold: true);
+      _text(
+        canvas,
+        isBuy ? 'B' : 'S',
+        Offset(x - 2.8, isBuy ? y + 5 : y - 15),
+        size: 9,
+        color: color,
+        bold: true,
+      );
     }
   }
 
@@ -757,25 +1066,57 @@ class _CandlePainter extends CustomPainter {
     final pad = (maxV - minV) * .12 + .001;
     maxV += pad;
     minV -= pad;
-    double yOf(double v) => rect.bottom - (v - minV) / (maxV - minV) * rect.height;
+    double yOf(double v) =>
+        rect.bottom - (v - minV) / (maxV - minV) * rect.height;
 
     final zeroY = yOf(0);
-    _dashLine(canvas, Offset(rect.left, zeroY), Offset(rect.right, zeroY),
-        Paint()..color = AppColors.border, 3, 3);
+    _dashLine(
+      canvas,
+      Offset(rect.left, zeroY),
+      Offset(rect.right, zeroY),
+      Paint()..color = AppColors.border,
+      3,
+      3,
+    );
 
     final w = math.max(1.0, g.slot * .5);
     for (int i = g.start; i <= g.end; i++) {
       final h = indicators.macd[i].hist;
       final y = yOf(h);
       canvas.drawRect(
-        Rect.fromLTRB(g.xOf(i) - w / 2, math.min(y, zeroY), g.xOf(i) + w / 2, math.max(y, zeroY)),
-        Paint()..color = (h >= 0 ? AppColors.up : AppColors.down).withValues(alpha: .65),
+        Rect.fromLTRB(
+          g.xOf(i) - w / 2,
+          math.min(y, zeroY),
+          g.xOf(i) + w / 2,
+          math.max(y, zeroY),
+        ),
+        Paint()
+          ..color = (h >= 0 ? AppColors.up : AppColors.down).withValues(
+            alpha: .65,
+          ),
       );
     }
-    _line(canvas, g.start, g.end, (i) => yOf(indicators.macd[i].dif), AppColors.ma5);
-    _line(canvas, g.start, g.end, (i) => yOf(indicators.macd[i].dea), AppColors.ma10);
-    _text(canvas, 'MACD(12,26,9)', Offset(rect.left + 2, rect.top - 12),
-        size: 10, color: AppColors.textMuted);
+    _line(
+      canvas,
+      g.start,
+      g.end,
+      (i) => yOf(indicators.macd[i].dif),
+      AppColors.ma5,
+    );
+    _line(
+      canvas,
+      g.start,
+      g.end,
+      (i) => yOf(indicators.macd[i].dea),
+      AppColors.ma10,
+    );
+    _text(
+      canvas,
+      'MACD(12,26,9)',
+      Offset(rect.left + 2, rect.top - 12),
+      size: 10,
+      color: AppColors.textMuted,
+    );
   }
 
   void _paintKdj(Canvas canvas) {
@@ -787,35 +1128,73 @@ class _CandlePainter extends CustomPainter {
       minV = math.min(minV, math.min(k.k, math.min(k.d, k.j)));
       maxV = math.max(maxV, math.max(k.k, math.max(k.d, k.j)));
     }
-    double yOf(double v) => rect.bottom - (v - minV) / math.max(1, maxV - minV) * rect.height;
+    double yOf(double v) =>
+        rect.bottom - (v - minV) / math.max(1, maxV - minV) * rect.height;
 
     for (final lv in [20.0, 80.0]) {
       final y = yOf(lv);
-      _dashLine(canvas, Offset(rect.left, y), Offset(rect.right, y),
-          Paint()..color = AppColors.borderSoft, 3, 3);
+      _dashLine(
+        canvas,
+        Offset(rect.left, y),
+        Offset(rect.right, y),
+        Paint()..color = AppColors.borderSoft,
+        3,
+        3,
+      );
     }
-    _line(canvas, g.start, g.end, (i) => yOf(indicators.kdj[i].k), AppColors.ma5);
-    _line(canvas, g.start, g.end, (i) => yOf(indicators.kdj[i].d), AppColors.ma10);
-    _line(canvas, g.start, g.end, (i) => yOf(indicators.kdj[i].j.clamp(minV, maxV).toDouble()),
-        AppColors.ma20);
+    _line(
+      canvas,
+      g.start,
+      g.end,
+      (i) => yOf(indicators.kdj[i].k),
+      AppColors.ma5,
+    );
+    _line(
+      canvas,
+      g.start,
+      g.end,
+      (i) => yOf(indicators.kdj[i].d),
+      AppColors.ma10,
+    );
+    _line(
+      canvas,
+      g.start,
+      g.end,
+      (i) => yOf(indicators.kdj[i].j.clamp(minV, maxV).toDouble()),
+      AppColors.ma20,
+    );
     final last = indicators.kdj[g.end];
-    _text(canvas, 'KDJ  K${last.k.toStringAsFixed(1)}  D${last.d.toStringAsFixed(1)}',
-        Offset(rect.left + 2, rect.top - 12),
-        size: 10, color: AppColors.textMuted);
+    _text(
+      canvas,
+      'KDJ  K${last.k.toStringAsFixed(1)}  D${last.d.toStringAsFixed(1)}',
+      Offset(rect.left + 2, rect.top - 12),
+      size: 10,
+      color: AppColors.textMuted,
+    );
   }
 
   void _paintRsi(Canvas canvas) {
     final rect = g.indRect;
     if (rect.height <= 4) return;
-    double yOf(double v) =>
-        rect.bottom - (v.clamp(0, 100) / 100) * rect.height;
+    double yOf(double v) => rect.bottom - (v.clamp(0, 100) / 100) * rect.height;
     for (final lv in [30.0, 70.0]) {
       final y = yOf(lv);
-      _dashLine(canvas, Offset(rect.left, y), Offset(rect.right, y),
-          Paint()..color = AppColors.borderSoft, 3, 3);
+      _dashLine(
+        canvas,
+        Offset(rect.left, y),
+        Offset(rect.right, y),
+        Paint()..color = AppColors.borderSoft,
+        3,
+        3,
+      );
     }
-    _line(canvas, g.start, g.end,
-        (i) => yOf(indicators.rsi[i] ?? 50), AppColors.ma5);
+    _line(
+      canvas,
+      g.start,
+      g.end,
+      (i) => yOf(indicators.rsi[i] ?? 50),
+      AppColors.ma5,
+    );
     double last = 50;
     for (int i = g.end; i >= g.start; i--) {
       final v = indicators.rsi[i];
@@ -824,12 +1203,22 @@ class _CandlePainter extends CustomPainter {
         break;
       }
     }
-    _text(canvas, 'RSI(14)  ${last.toStringAsFixed(1)}',
-        Offset(rect.left + 2, rect.top - 12),
-        size: 10, color: AppColors.textMuted);
+    _text(
+      canvas,
+      'RSI(14)  ${last.toStringAsFixed(1)}',
+      Offset(rect.left + 2, rect.top - 12),
+      size: 10,
+      color: AppColors.textMuted,
+    );
   }
 
-  void _line(Canvas canvas, int from, int to, double Function(int) yOf, Color color) {
+  void _line(
+    Canvas canvas,
+    int from,
+    int to,
+    double Function(int) yOf,
+    Color color,
+  ) {
     final path = Path();
     for (int i = from; i <= to; i++) {
       final p = Offset(g.xOf(i), yOf(i));
@@ -848,10 +1237,20 @@ class _CandlePainter extends CustomPainter {
     final anchor = pendingAnchor;
     if (anchor == null) return;
     final p = Offset(g.xOf(anchor.dx.round()), g.yOf(anchor.dy));
-    canvas.drawCircle(p, 4, Paint()..color = AppColors.brand.withValues(alpha: .25));
+    canvas.drawCircle(
+      p,
+      4,
+      Paint()..color = AppColors.brand.withValues(alpha: .25),
+    );
     canvas.drawCircle(p, 2, Paint()..color = AppColors.brand);
-    _dashLine(canvas, Offset(g.priceRect.left, p.dy), Offset(g.priceRect.right, p.dy),
-        Paint()..color = AppColors.brand.withValues(alpha: .5), 3, 4);
+    _dashLine(
+      canvas,
+      Offset(g.priceRect.left, p.dy),
+      Offset(g.priceRect.right, p.dy),
+      Paint()..color = AppColors.brand.withValues(alpha: .5),
+      3,
+      4,
+    );
   }
 
   void _paintCrosshair(Canvas canvas) {
@@ -862,19 +1261,38 @@ class _CandlePainter extends CustomPainter {
     final paint = Paint()
       ..color = AppColors.textSecondary.withValues(alpha: .5)
       ..strokeWidth = .7;
-    _dashLine(canvas, Offset(x, g.priceRect.top), Offset(x, bottom), paint, 3, 3);
+    _dashLine(
+      canvas,
+      Offset(x, g.priceRect.top),
+      Offset(x, bottom),
+      paint,
+      3,
+      3,
+    );
 
     final y = crossY;
     if (y != null) {
-      _dashLine(canvas, Offset(g.priceRect.left, y), Offset(g.priceRect.right, y), paint, 3, 3);
+      _dashLine(
+        canvas,
+        Offset(g.priceRect.left, y),
+        Offset(g.priceRect.right, y),
+        paint,
+        3,
+        3,
+      );
       final price = g.priceAt(y);
       final tag = RRect.fromRectAndRadius(
         Rect.fromLTWH(g.priceRect.right + 2, y - 8.5, 47, 17),
         const Radius.circular(3),
       );
       canvas.drawRRect(tag, Paint()..color = AppColors.surfaceHigh);
-      _text(canvas, fmtPrice(price), Offset(g.priceRect.right + 6, y - 7.5),
-          size: 10, color: AppColors.textPrimary);
+      _text(
+        canvas,
+        fmtPrice(price),
+        Offset(g.priceRect.right + 6, y - 7.5),
+        size: 10,
+        color: AppColors.textPrimary,
+      );
     }
 
     final c = candles[idx];
@@ -903,22 +1321,45 @@ class _CandlePainter extends CustomPainter {
       (
         intraday ? '时间' : '日期',
         intraday ? '${fmtDate(c.time)} ${fmtTime(c.time)}' : fmtDate(c.time),
-        AppColors.textSecondary
+        AppColors.textSecondary,
       ),
       ('开盘', fmtPrice(c.open), AppColors.textPrimary),
       ('收盘', fmtPrice(c.close), color),
-      ('最高/最低', '${fmtPrice(c.high)} / ${fmtPrice(c.low)}', AppColors.textPrimary),
+      (
+        '最高/最低',
+        '${fmtPrice(c.high)} / ${fmtPrice(c.low)}',
+        AppColors.textPrimary,
+      ),
       ('涨跌', fmtPct(chg), color),
       ('成交量', fmtCompact(c.volume), AppColors.textSecondary),
     ];
     for (int i = 0; i < rows.length; i++) {
       final ty = rect.top + 9 + i * 14.2;
-      _text(canvas, rows[i].$1, Offset(rect.left + 10, ty), size: 9.5, color: AppColors.textMuted);
-      _text(canvas, rows[i].$2, Offset(rect.left + 58, ty), size: 9.5, color: rows[i].$3);
+      _text(
+        canvas,
+        rows[i].$1,
+        Offset(rect.left + 10, ty),
+        size: 9.5,
+        color: AppColors.textMuted,
+      );
+      _text(
+        canvas,
+        rows[i].$2,
+        Offset(rect.left + 58, ty),
+        size: 9.5,
+        color: rows[i].$3,
+      );
     }
   }
 
-  void _dashLine(Canvas canvas, Offset a, Offset b, Paint paint, double dash, double gap) {
+  void _dashLine(
+    Canvas canvas,
+    Offset a,
+    Offset b,
+    Paint paint,
+    double dash,
+    double gap,
+  ) {
     final total = (b - a).distance;
     if (total <= 0) return;
     final dir = (b - a) / total;
@@ -930,8 +1371,14 @@ class _CandlePainter extends CustomPainter {
     }
   }
 
-  void _text(Canvas canvas, String text, Offset pos,
-      {double size = 10, Color color = Colors.white, bool bold = false}) {
+  void _text(
+    Canvas canvas,
+    String text,
+    Offset pos, {
+    double size = 10,
+    Color color = Colors.white,
+    bool bold = false,
+  }) {
     final tp = TextPainter(
       text: TextSpan(
         text: text,

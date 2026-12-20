@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../core/app_theme.dart';
 import '../core/format.dart';
+import '../core/responsive.dart';
 import '../core/ui.dart';
 import '../models/models.dart';
 import '../services/review_share.dart';
@@ -55,9 +56,16 @@ class _ReviewScreenState extends State<ReviewScreen> {
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 6, 20, 32),
-        children: [
+      body: ContentWidth(
+        maxWidth: 1400,
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(
+            context.isCompact ? 20 : context.pageGutter,
+            6,
+            context.isCompact ? 20 : context.pageGutter,
+            32,
+          ),
+          children: [
           _heroCard(),
           const SizedBox(height: 16),
           _curveCard(),
@@ -106,7 +114,8 @@ class _ReviewScreenState extends State<ReviewScreen> {
               ),
             ],
           ),
-        ],
+          ],
+        ),
       ),
     );
   }

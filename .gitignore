@@ -59,3 +59,8 @@ app.*.map.json
 /family-menu-miniapp/
 /.pai/
 /.trae-html-share-packages/
+
+# 部署与解压产物（由构建/发布脚本生成）
+/server/public/
+/releases/liank-windows-v1.1.0/
+/releases/liank-weapp-v1.0.0/

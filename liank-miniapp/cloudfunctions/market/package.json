@@ -1,0 +1,7 @@
+{
+  "name": "market",
+  "version": "1.0.0",
+  "description": "行情聚合云函数：板块涨跌 / 资金流向 / 龙头走向",
+  "main": "index.js",
+  "dependencies": {}
+}
