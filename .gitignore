@@ -64,3 +64,6 @@ app.*.map.json
 /server/public/
 /releases/liank-windows-v1.1.0/
 /releases/liank-weapp-v1.0.0/
+
+# Windows 解压目录（仅提交 zip）
+/releases/liank-windows-v1.2.0/

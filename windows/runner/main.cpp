@@ -25,7 +25,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
   FlutterWindow window(project);
-  // 桌面端默认窗口：1440x900，并在屏幕可用区域内居中
+  // Default desktop window: 1440x900, centered inside the available screen.
   const int window_width = 1440;
   const int window_height = 900;
   const int screen_width = ::GetSystemMetrics(SM_CXSCREEN);
@@ -34,7 +34,8 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   const int origin_y = screen_height > window_height ? (screen_height - window_height) / 2 : 20;
   Win32Window::Point origin(origin_x, origin_y);
   Win32Window::Size size(window_width, window_height);
-  // 标题：练K · K线训练营（使用 Unicode 转义，避免源文件编码依赖）
+  // Window title "LianK - K-line Trainer" written as Unicode escapes
+  // so the source stays ASCII regardless of the compiler code page.
   if (!window.Create(L"\u7ec3K \u00b7 K\u7ebf\u8bad\u7ec3\u8425", origin, size)) {
     return EXIT_FAILURE;
   }

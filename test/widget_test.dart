@@ -95,7 +95,7 @@ void main() {
     await tester.pumpWidget(const KTrainApp());
     await tester.pumpAndSettle();
 
-    expect(find.text('v1.1.0'), findsOneWidget);
+    expect(find.text('v1.2.0'), findsOneWidget);
     expect(find.text('策略'), findsOneWidget);
     expect(find.text('我的'), findsOneWidget);
     expect(find.text('最近复盘'), findsOneWidget);

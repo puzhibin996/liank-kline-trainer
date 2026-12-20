@@ -9,19 +9,19 @@
 一个 Flutter 多端应用（Web / Android / Windows / 微信小程序）+ Node 20 同源聚合服务：随机抽取 A 股真实历史区间，K 线一根一根往前走，你在不知道未来的情况下买入、卖出、控制仓位，结束后生成复盘报告并沉淀为可回看、可分享的训练记录。在训练之外，还提供全市场行情、今日情绪归因、热点新闻多空映射、政策与行业会议决策聚合等投研辅助模块。
 
 <p align="center">
-  <a href="releases/liank-v1.1.0.apk"><b>⬇️ 下载 Android APK（v1.1.0）</b></a>
+  <a href="releases/liank-v1.2.0.apk"><b>⬇️ 下载 Android APK（v1.2.0）</b></a>
   &nbsp;·&nbsp;
-  <a href="releases/liank-windows-v1.1.0.zip"><b>⬇️ 下载 Windows 桌面版（v1.1.0）</b></a>
+  <a href="releases/liank-windows-v1.2.0.zip"><b>⬇️ 下载 Windows 桌面版（v1.2.0）</b></a>
   &nbsp;·&nbsp;
   <a href="https://37oldluswtsxugzbi2o.traesite.cn">🌐 在线预览（Web）</a>
 </p>
 
 > **安装说明**
 > - **Android APK**：通用版（arm64-v8a / armeabi-v7a / x86_64 全架构），Android 7.0+ 可直接安装。首次安装需在系统设置中允许「安装未知来源应用」。使用 Debug 签名分发，仅用于体验与学习，请勿用于正式上架。
-> - **Windows 桌面版**：解压 `liank-windows-v1.1.0.zip` 后双击 `ktrain.exe`。需保留同目录的 `flutter_windows.dll` 与 `data/` 文件夹；桌面端通过已部署的线上聚合接口获取行情、热点与政策数据，运行时需要联网。
+> - **Windows 桌面版**：解压 `liank-windows-v1.2.0.zip` 后双击 `ktrain.exe`。需保留同目录的 `flutter_windows.dll` 与 `data/` 文件夹；桌面端通过已部署的线上聚合接口获取行情、热点与政策数据，运行时需要联网。
 > - **微信小程序**：源码位于 `liank-miniapp/`，发布包见 `releases/liank-weapp-v1.0.0.zip`。
 >
-> 当前版本 **v1.1.0**，完整改动见 [v1.1.0 迭代说明](docs/releases/v1.1.0.md)。
+> 当前版本 **v1.2.0**，完整改动见 [v1.2.0 迭代说明](docs/releases/v1.2.0.md)（上一版见 [v1.1.0](docs/releases/v1.1.0.md)）。
 
 在线预览：<https://37oldluswtsxugzbi2o.traesite.cn>（私有站点，需站点授权访问）
 
