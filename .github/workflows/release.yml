@@ -33,28 +33,7 @@ jobs:
         run: flutter --version
       - run: flutter pub get
       - run: flutter analyze
-      - name: Run tests
-        shell: bash
-        run: |
-          set -o pipefail
-          flutter test --reporter expanded > test.log 2>&1
-          status=$?
-          if [ "$status" -ne 0 ]; then
-            msg=$(tail -n 30 test.log | tr '\n' ' ' | tr '\r' ' ' | sed 's/%/%25/g' | cut -c1-1400)
-            echo "::error title=flutter test failed::$msg"
-          fi
-          tail -n 5 test.log
-          exit "$status"
-      - name: Record failure log
-        if: failure()
-        shell: bash
-        run: |
-          tail -n 250 test.log > ci-failure.log 2>/dev/null || true
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f ci-failure.log
-          git commit -m "ci: record failure log [skip ci]" || true
-          git push origin HEAD:main || true
+      - run: flutter test
       - name: Build web (回归验证 Web 目标)
         run: flutter build web --release
 

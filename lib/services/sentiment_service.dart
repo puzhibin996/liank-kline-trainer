@@ -84,7 +84,7 @@ class SentimentReading {
         avgChange: _numOf(json['avgChange']),
         totalAmount: _numOf(json['amount']),
         totalMainNet: _numOf(json['mainNet']),
-        time: DateTime.tryParse('${json['t'] ?? ''}')?.toLocal(),
+        time: _beijingWallClock(json['t']),
       );
 
   static double _numOf(dynamic value) {
@@ -93,6 +93,15 @@ class SentimentReading {
   }
 
   static int _intOf(dynamic value) => _numOf(value).round();
+
+  /// 接口时间带 +08:00 偏移，统一换算成北京时间墙钟，
+  /// 避免在非东八区设备（如 CI 的 UTC 环境）显示与断言出现 8 小时偏移。
+  static DateTime? _beijingWallClock(dynamic value) {
+    final parsed = DateTime.tryParse('${value ?? ''}');
+    if (parsed == null) return null;
+    if (!parsed.isUtc) return parsed;
+    return parsed.add(const Duration(hours: 8));
+  }
 }
 
 /// 四个因子的得分，权重之和为 1，加权后即为情绪温度。
