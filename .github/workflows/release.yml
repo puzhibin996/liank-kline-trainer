@@ -37,11 +37,17 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          flutter test --reporter expanded 2>&1 | tee test.log
-          status=${PIPESTATUS[0]}
+          flutter test --reporter expanded > test.log 2>&1
+          status=$?
           if [ "$status" -ne 0 ]; then
-            grep -nE "\[E\]|Expected:|Actual:|Which:|EXCEPTION|overflowed|Test failed|failed" test.log | tail -n 40 | while IFS= read -r line; do echo "::error::$line"; done
+            {
+              echo '### flutter test failed'
+              echo '```'
+              tail -n 150 test.log
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
           fi
+          cat test.log
           exit "$status"
       - name: Build web (回归验证 Web 目标)
         run: flutter build web --release
